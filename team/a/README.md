@@ -34,7 +34,7 @@ $env:PYTHONIOENCODING='utf-8'
 | `order_rhythm.py`, `order_rhythm_feature.py`, `candidates.py` | эксперименты: ритм заказов, факторизация, KNN похожих точек |
 | `submission/forecast.csv` | 4 000 test-пар: `outlet_id,sku_id,units_per_month` |
 | `submission/categories.csv` | 120 000 пар: `SKU_C1…C5` по квантилям прогноза, `SKU_KA` для сетей |
-| `submission/plan.csv` | `current` 47 406, `new` 450 (ровно 15 на каждого из 30 ТП), `do_not_sell` 3 550 с причинами |
+| `submission/plan.csv` | `current` 41 077, `new` 450 (ровно 15 на каждого из 30 ТП, по ожидаемой пользе S3), `do_not_sell` 8 715 (6 329 без движения + 2 386 test-пар, которые не наберут `min_pack`); `amount_kzt = units × цена`, `kg = units × вес` |
 | `submission/pair_risk.csv` | прогноз, 80%-диапазон, 2 мес. vs `min_pack`, недостача, P(y>0), обученный риск партии, выручка |
 | `submission/capacity.csv` | ёмкость 3 000 точек × 5 групп |
 | `submission/method.md` | одностраничное описание метода |

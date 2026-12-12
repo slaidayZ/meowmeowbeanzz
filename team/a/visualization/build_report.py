@@ -53,9 +53,28 @@ TRIED = [
     ("oof_pred_mf.csv", "Факторизация отдельно", "candidates.py", "точка×SKU ALS по истории + калибровка формат/группа на 4 частях"),
     ("oof_pred_blend_mf.csv", "Смесь v1 + факторизация (кандидат)", "candidates.py", "проверка перед включением в основную модель"),
     ("oof_pred_knn.csv", "KNN похожих точек отдельно", "candidates.py", "соседи того же формата, продающие SKU; профиль других товаров и размер"),
-    ("oof_pred_blend_knn.csv", "Смесь + KNN (кандидат)", "candidates.py", ""),
+    ("oof_pred_blend_knn.csv", "Смесь v1 (без факторизации) + KNN (кандидат)", "candidates.py", ""),
     ("oof_pred_order_rhythm.csv", "Ритм заказов отдельно", "order_rhythm.py", "частота заказов × размер партии по SKU и формату"),
     ("oof_pred_blend_rhythm.csv", "Смесь v1 + признаки ритма (кандидат)", "order_rhythm_feature.py", ""),
+    ("oof_pred_fm_hist.csv", "FM по истории отдельно", "candidates2.py", "факторизационная машина: факторы точки и SKU + признаки, без ответов val"),
+    ("oof_pred_blend_fm_hist.csv", "Смесь + FM по истории (кандидат)", "candidates2.py", ""),
+    ("oof_pred_fm_sel.csv", "FM с флагом «новая постановка» отдельно", "candidates2.py", "история + ответы 4 частей; флаг×формат/группа/SKU учит перекос выбора"),
+    ("oof_pred_blend_fm_sel.csv", "Смесь + FM с флагом (кандидат)", "candidates2.py", "признак для обучающих строк — вложенный out-of-fold"),
+    ("oof_pred_blend_hier.csv", "Смесь + иерархическая поправка (кандидат)", "candidates2.py", "остатки группа×формат → SKU×формат со сглаживанием"),
+    ("oof_pred_lgbm.csv", "LightGBM отдельно", "candidates_gbm.py", "L1 в log1p, признаки смеси + категории SKU/район/ТП"),
+    ("oof_pred_blend_lgbm.csv", "Смесь + LightGBM (кандидат)", "candidates_gbm.py", "вес подобран на внутренних OOF"),
+    ("oof_pred_cat.csv", "CatBoost отдельно", "candidates_gbm.py", "MAE в log1p, категории нативно"),
+    ("oof_pred_blend_cat.csv", "Смесь + CatBoost (кандидат)", "candidates_gbm.py", "вес подобран на внутренних OOF"),
+    ("oof_pred_mf_knn.csv", "Факторизация + KNN отдельно (кандидат)", "candidates2.py --knn", "L1-калибровка по l_mf и l_knn"),
+    ("oof_pred_blend12_knn.csv", "Смесь 1+2 + KNN (кандидат)", "candidates2.py --knn", "текущая смесь + признак похожих точек"),
+    ("oof_pred_fm_hist_knn.csv", "FM по истории + KNN отдельно (кандидат)", "candidates2.py --knn", "L1-калибровка по l_fm_hist и l_knn"),
+    ("oof_pred_blend_fm_hist_knn.csv", "Смесь + FM по истории + KNN (кандидат)", "candidates2.py --knn", "текущая смесь + l_fm_hist + l_knn"),
+    ("oof_pred_fm_sel_knn.csv", "FM с флагом + KNN отдельно (кандидат)", "candidates2.py --knn", "L1-калибровка по вложенному OOF l_fm_sel и l_knn"),
+    ("oof_pred_blend_fm_sel_knn.csv", "Смесь + FM с флагом + KNN (кандидат)", "candidates2.py --knn", "текущая смесь + l_fm_sel + l_knn"),
+    ("oof_pred_capacity_share_knn.csv", "Ёмкость × доля + KNN (кандидат)", "candidates_knn.py", "часть 1 смеси с признаком l_knn"),
+    ("oof_pred_hurdle_gbm_knn.csv", "Бустинг (hurdle) + KNN (кандидат)", "candidates_knn.py", "часть 2 смеси с признаком l_knn"),
+    ("oof_pred_blend_nocap_knn.csv", "Смесь без ёмкости + KNN (кандидат)", "candidates_knn.py", "признаки ABLATION + l_knn"),
+    ("oof_pred_blend_hier_knn.csv", "Смесь + KNN + иерархическая поправка (кандидат)", "candidates2.py --knn", "поправка остатков группа×формат, SKU×формат"),
     ("oof_pred_starter_clean.csv", "Стартер после очистки", "solution.py", "логика starter_oof на очищенных штуках"),
     ("starter_raw_common.csv", "Стартер на сырых данных", "team/common/starter_oof.py", "эталон 2,609×"),
 ]
@@ -73,17 +92,20 @@ def tried_models(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         df["новая точка"] = df["outlet_id"].astype(str).map(new)
         lae = np.abs(np.log1p(df["pred"]) - np.log1p(df["units_per_month"]))
         fold_err = df.assign(e=lae).groupby("fold")["e"].mean()
+        grp_err = df.assign(e=lae).groupby("group")["e"].mean()
+        hardest = f"{grp_err.idxmax()} ({np.exp(grp_err.max()):.3f}×)".replace(".", ",")
         rows.append({"модель": label, "источник": src, **metrics(df["pred"], df["units_per_month"]),
-                     "MAE_log1p": float(lae.mean()), **batch_risk(df),
+                     "MAE_log1p": float(lae.mean()), **batch_risk(df), "самая сложная группа": hardest,
                      "по частям (MAE log1p)": " / ".join(f"{x:.3f}" for x in fold_err), "что это": desc, "файл": fname})
         for col, title in (("type", "тип точки"), ("сегмент_KA", "сети / не сети"), ("group", "товарная группа"),
                            ("новая точка", "новая точка"), ("fold", "часть (фолд)")):
             for key, g in df.groupby(col):
                 m = metrics(g["pred"], g["units_per_month"])
-                segs.append({"модель": label, "срез": title, "значение": str(key), "n": m["n"], "ошибка×": m["ошибка×"],
+                segs.append({"модель": label, "срез": title, "значение": str(key), "n": m["n"],
+                             "MAE_log1p": float(np.log(m["ошибка×"])), "ошибка×": m["ошибка×"],
                              "WAPE,%": m["WAPE,%"], "в±30%,%": m["в±30%,%"], "прогноз/факт": m["прогноз/факт"]})
     comp = pd.DataFrame(rows).sort_values("ошибка×").reset_index(drop=True)
-    cols = ["модель", "ошибка×", "MAE_log1p", "WAPE,%", "в±30%,%", "прогноз/факт", "прошли бы в план",
+    cols = ["модель", "ошибка×", "MAE_log1p", "WAPE,%", "в±30%,%", "прогноз/факт", "самая сложная группа", "прошли бы в план",
             "из них провал партии", "доля провалов,%", "по частям (MAE log1p)", "источник", "что это", "файл"]
     return comp[cols], pd.DataFrame(segs)
 
@@ -115,14 +137,15 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
     risk = risk.merge(skus[["sku_id", "name"]], on="sku_id")
     risk["уверенность"] = np.where(risk["risk_min_pack"] < 0.3, "высокая", np.where(risk["risk_min_pack"] < 0.5, "средняя", "низкая"))
     risk_view = risk[["rep_id", "outlet_id", "type", "sku_id", "name", "group", "action", "pred", "low_80", "high_80",
-                      "expected_2m", "min_pack", "min_pack_gap", "risk_min_pack", "уверенность", "p_repeat",
+                      "expected_2m", "min_pack", "min_pack_gap", "risk_min_pack", "уверенность", "expected_value_kzt", "p_repeat",
                       "capacity", "amount_kzt", "reason"]]
 
     plan = pd.read_csv(sub / "plan.csv", dtype=STR)
     for c in ("units", "amount_kzt", "kg"):
         plan[c] = pd.to_numeric(plan[c])
     plan = plan.merge(skus[["sku_id", "name"]], on="sku_id").merge(outlets[["outlet_id", "type"]], on="outlet_id")
-    cur = plan[plan["action"] == "current"][["rep_id", "outlet_id", "type", "sku_id", "name", "units", "amount_kzt", "kg", "reason"]]
+    stocked = (plan["action"] == "current") | plan["reason"].str.startswith(("без движения", "перестали заказывать"))
+    cur = plan[stocked][["rep_id", "outlet_id", "type", "sku_id", "name", "action", "units", "amount_kzt", "kg", "reason"]]
 
     cap = pd.read_csv(sub / "capacity.csv", dtype=STR)
     for c in ("raw_cap", "capacity", "fmt_group_med", "n_sku", "strength_group"):
@@ -143,6 +166,7 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
         "current": records(cur, 2),
         "capacity": records(cap_view, 2),
         "reps": rep_list,
+        "nomove": records(pd.read_csv(review / "no_movement_check.csv")),
     }
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("</", "<\\/")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -166,9 +190,9 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 8px;b
 th{position:sticky;top:0;background:#f0efea;cursor:pointer;user-select:none}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .wrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:6px}.tools{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
 input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px}.muted{color:var(--mute)}.pill{padding:1px 7px;border-radius:10px;font-size:12px;color:#fff}
-.new{background:var(--good)}.do_not_sell{background:var(--bad)}.current{background:var(--acc)}
-.bar{display:flex;align-items:center;gap:8px;margin:3px 0}.bar .lab{width:260px;font-size:13px}.bar .track{flex:1;background:#eee;height:16px;border-radius:3px;position:relative}
-.bar .fill{height:100%;border-radius:3px;background:var(--acc)}.bar .val{width:70px;text-align:right;font-variant-numeric:tabular-nums}
+.new{background:var(--good)}.reserve{background:#999}.do_not_sell{background:var(--bad)}.current{background:var(--acc)}
+.bar{display:flex;align-items:center;gap:8px;margin:3px 0}.bar .lab{width:380px;font-size:13px}.bar .track{flex:1;background:#eee;height:16px;border-radius:3px;position:relative}
+.bar .fill{height:100%;border-radius:3px;background:var(--acc)}.bar .val{width:90px;text-align:right;font-variant-numeric:tabular-nums}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>Команда А · ёмкость точки × доля товара, риск минимальной партии</h1>
@@ -176,14 +200,14 @@ input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 <nav id="nav"></nav><main>
 <section id="rep"><div class="card"><div class="tools"><label>Торговый представитель <select id="repSel"></select></label><span id="repKpi" class="muted"></span></div>
 <div class="kpis" id="repKpis"></div></div>
-<div class="card"><h2>Новые постановки (до 15 на ТП) и отказы</h2><div id="repRisk"></div></div>
-<div class="card"><h2>Текущие позиции ТП</h2><div id="repCur"></div></div></section>
+<div class="card"><h2>Test-пары ТП: new (до 15), do_not_sell (не наберёт партию) и резерв вне плана</h2><div id="repRisk"></div></div>
+<div class="card"><h2>Текущие позиции ТП (current) и товары без движения (do_not_sell)</h2><div id="repCur"></div></div></section>
 <section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Все проверенные модели (OOF, 2 000 val-пар)</h2><p class="muted">Каждая модель, которую пробовала команда А: основной запуск, абляции и эксперименты. Метрики посчитаны функциями общего team/common/evaluate.py по её OOF-файлу. Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div></section>
-<section id="segments"><div class="card"><h2>Ошибка и смещение по сегментам</h2><p class="muted">прогноз/факт &gt;1 — завышение, &lt;1 — занижение. Медиана log — типичное смещение пары.</p><div class="tools"><label>Модель <select id="segModel"></select></label><label>Срез <select id="segCut"></select></label></div><div id="segBars"></div><div id="segTab"></div></div></section>
+<section id="segments"><div class="card"><h2>Ошибка и смещение по сегментам</h2><p class="muted">прогноз/факт &gt;1 — завышение, &lt;1 — занижение. MAE_log1p — среднее |log1p(прогноз) − log1p(факт)|, ошибка× = exp(MAE_log1p).</p><div class="tools"><label>Модель <select id="segModel"></select></label><label>Срез <select id="segCut"></select></label></div><p class="muted">Длина полосы — MAE log1p сегмента (меньше — лучше). Цвет: красный — завышение (прогноз/факт &gt; 1,25), жёлтый — занижение (&lt; 0,8).</p><div id="segBars"></div><div id="segTab"></div></div></section>
 <section id="risk"><div class="card"><h2>Все 4 000 test-пар: прогноз, интервал, риск партии</h2><p class="muted"><b>risk_min_pack</b> — обученная (логистическая) вероятность, что за 2 месяца отгрузки не наберут min_pack; её калибровка проверена вне обучения. <b>Уверенность</b> — порог этой вероятности (&lt;0,3 высокая, &lt;0,5 средняя). low_80/high_80 — эмпирический 80% диапазон по OOF-ошибкам формата.</p><div id="riskTab"></div></div></section>
 <section id="calib"><div class="grid2"><div class="card"><h2>Качество вероятностей</h2><div id="probq"></div></div><div class="card"><h2>Калибровка (OOF)</h2><div class="tools"><select id="calSel"></select></div><div id="calBars"></div><div id="calTab"></div></div></div></section>
 <section id="capacity"><div class="card"><h2>Ёмкость точек по товарным группам</h2><p class="muted">raw_cap — шт./активный месяц по продаваемым SKU группы; capacity — сглаженная к медиане формата и приведённая к типичной ширине ассортимента; strength_group — сила точки относительно формата (log).</p><div id="capTab"></div></div></section>
-<section id="data"><div class="card"><h2>Аудит данных</h2><div id="auditTab"></div></div><div class="card"><h2>Крупнейшие промахи (OOF)</h2><div id="missTab"></div></div><div class="card"><h2>Запуск</h2><pre id="info"></pre></div></section>
+<section id="data"><div class="card"><h2>Аудит данных</h2><div id="auditTab"></div></div><div class="card"><h2>Проверка правила «без движения» (на истории, 3 мес. назад)</h2><p class="muted">Правило применено к данным до даты на 91 день раньше конца истории; дальше смотрим, отгрузили ли отмеченным парам хотя бы min_pack за следующие 61 день.</p><div id="nomoveTab"></div></div><div class="card"><h2>Крупнейшие промахи (OOF)</h2><div id="missTab"></div></div><div class="card"><h2>Запуск</h2><pre id="info"></pre></div></section>
 </main>
 <script>
 const D=__DATA__;
@@ -212,8 +236,8 @@ table("modelTab",M);
 // segments
 const S=D.segments,sm=document.getElementById("segModel"),sc=document.getElementById("segCut");
 [...new Set(S.rows.map(r=>r[0]))].forEach(m=>sm.add(new Option(m,m)));[...new Set(S.rows.map(r=>r[1]))].forEach(m=>sc.add(new Option(m,m)));
-const segT=table("segTab",S);function segDraw(){const r=S.rows.filter(x=>x[0]===sm.value&&x[1]===sc.value);const ie=col(S,"ошибка×"),ib=col(S,"прогноз/факт"),inn=col(S,"n");
- bars("segBars",r.map(x=>[`${x[2]} (n=${x[inn]}) · прогноз/факт ${fmt(x[ib])}`,x[ie],x[ib]>1.25?"var(--bad)":x[ib]<0.8?"var(--mid)":"var(--acc)"]),Math.max(...r.map(x=>x[ie])));segT.set(S.rows.filter(x=>x[1]===sc.value))}
+const segT=table("segTab",S);function segDraw(){const r=S.rows.filter(x=>x[0]===sm.value&&x[1]===sc.value);const ie=col(S,"ошибка×"),im=col(S,"MAE_log1p"),ib=col(S,"прогноз/факт"),inn=col(S,"n");
+ bars("segBars",r.map(x=>[`${x[2]} (n=${x[inn]}) · ошибка× ${fmt(x[ie])} · прогноз/факт ${fmt(x[ib])}`,x[im],x[ib]>1.25?"var(--bad)":x[ib]<0.8?"var(--mid)":"var(--acc)"]),Math.max(...r.map(x=>x[im])),v=>"MAE "+fmt(v));segT.set(S.rows.filter(x=>x[1]===sc.value))}
 sm.value="Смесь 1+2 (выбрана)";sm.onchange=segDraw;sc.onchange=segDraw;segDraw();
 // risk
 table("riskTab",D.risk,{colFilter:true,limit:400});
@@ -222,16 +246,16 @@ table("probq",D.probq);const C=D.calibration,cs=document.getElementById("calSel"
 const calT=table("calTab",C);function calDraw(){const r=C.rows.filter(x=>x[0]===cs.value);const ip=col(C,"predicted"),io=col(C,"observed"),inn=col(C,"n");
  document.getElementById("calBars").innerHTML=r.map(x=>`<div class="bar"><div class="lab">прогноз ${fmt(x[ip])} · n=${x[inn]}</div><div class="track"><div class="fill" style="width:${100*x[io]}%"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${100*x[ip]}%;width:2px;background:var(--bad)"></div></div><div class="val">факт ${fmt(x[io])}</div></div>`).join("")+'<p class="muted">Синяя полоса — наблюдаемая доля, красная черта — предсказанная вероятность. Совпадение = хорошая калибровка.</p>';calT.set(r)}
 cs.onchange=calDraw;calDraw();
-table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("missTab",D.misses);
+table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("nomoveTab",D.nomove);table("missTab",D.misses);
 document.getElementById("info").textContent=JSON.stringify(D.info,null,1);
 // rep view
 const rs=document.getElementById("repSel");D.reps.forEach(r=>rs.add(new Option(`${r.id} · ${r.name} (${r.sv})`,r.id)));
 const R=D.risk,ir=col(R,"rep_id"),ia=col(R,"action"),irk=col(R,"risk_min_pack"),iam=col(R,"amount_kzt");const Cu=D.current,icr=col(Cu,"rep_id"),icam=col(Cu,"amount_kzt");
-const order={"new":0,"do_not_sell":1};
+const order={"new":0,"do_not_sell":1,"reserve":2};
 const rT=table("repRisk",{cols:R.cols,rows:[]},{colFilter:true,limit:300}),cT=table("repCur",{cols:Cu.cols,rows:[]},{colFilter:true,limit:300});
 function repDraw(){const id=rs.value;const rr=R.rows.filter(x=>x[ir]===id).sort((a,b)=>order[a[ia]]-order[b[ia]]||a[irk]-b[irk]);const cc=Cu.rows.filter(x=>x[icr]===id);
  const nw=rr.filter(x=>x[ia]==="new");const sum=(a,i)=>a.reduce((s,x)=>s+(x[i]||0),0);
- document.getElementById("repKpis").innerHTML=[["Текущих позиций",cc.length],["Выручка текущих, ₸/мес",fmt(sum(cc,icam))],["Новых постановок",nw.length],["Ожид. выручка новых, ₸/мес",fmt(sum(nw,iam))],["Средний риск партии новых",nw.length?fmt(sum(nw,irk)/nw.length):"—"],["Отказов (do_not_sell)",rr.length-nw.length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
+ document.getElementById("repKpis").innerHTML=[["Текущих позиций",cc.filter(x=>x[col(Cu,"action")]==="current").length],["Выручка текущих, ₸/мес",fmt(sum(cc.filter(x=>x[col(Cu,"action")]==="current"),icam))],["Новых постановок",nw.length],["Ожид. выручка новых, ₸/мес",fmt(sum(nw,iam))],["Средний риск партии новых",nw.length?fmt(sum(nw,irk)/nw.length):"—"],["Test: do_not_sell",rr.filter(x=>x[ia]==="do_not_sell").length],["Без движения (текущие)",cc.filter(x=>x[col(Cu,"action")]==="do_not_sell").length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
  rT.set(rr);cT.set(cc)}
 rs.onchange=repDraw;repDraw();
 </script></body></html>"""

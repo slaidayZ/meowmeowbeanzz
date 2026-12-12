@@ -38,6 +38,14 @@ def main() -> None:
     miss = pd.read_csv(R / "top_misses.csv", dtype=str).head(3)
     rule = pd.read_csv(R / "risk_rule.csv")
     sel = LABEL[info["selected"]]
+    nomove = pd.read_csv(R / "no_movement_check.csv")
+    plan = pd.read_csv(S / "plan.csv", dtype=str)
+    pc = plan["action"].value_counts().to_dict()
+    stall = int(plan["reason"].str.startswith("без движения").sum())
+    plan_txt = (f"- current: {pc.get('current', 0)}; new: {pc.get('new', 0)} (до 15 на ТП, только test, по ожидаемой пользе S3);"
+                f" do_not_sell: {pc.get('do_not_sell', 0)}, из них без движения (уже стоят) {stall},"
+                f" test-пар, которые не наберут min_pack, {pc.get('do_not_sell', 0) - stall}.\n"
+                "- amount_kzt = units × цена, kg = units × вес (units округлены до 0,01 до умножения).")
     cols = ["модель", "MAE_log1p", "ошибка×", "WAPE,%", "в±30%,%", "прогноз/факт", "прошли бы в план", "доля провалов,%"]
 
     def segpick(model, cut):
@@ -79,6 +87,11 @@ def main() -> None:
 {md(probq, 4)}
 Отбор в план по обученному риску (пара предлагается, если 2×прогноз ≥ min_pack и риск < порога; OOF):
 {md(rule)}
+## План ТП и «сюда не продавать»
+{plan_txt}
+
+Проверка правила «без движения» на истории (правило на дату за 91 день до конца, смотрим следующие 61 день):
+{md(nomove)}
 ## Переобучение
 {md(over)}
 Подбор параметров по частям:
