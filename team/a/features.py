@@ -195,7 +195,10 @@ CAPACITY_FEATURES = ["l_m1_hist", "l_m_index", "l_per_sku_capacity", "l_raw_cap"
                      "group_penetration", "l_fmt_group_med"]
 BASE_FEATURES = ["l_hist_rate", "l_area", "checkouts_imp", "l_price", "l_pack", "sku_penetration", "active_months",
                  "l_size", "is_new"]
-ALL_FEATURES = CAPACITY_FEATURES + BASE_FEATURES
+MF_FEATURES = ["l_mf"]  # outlet × SKU factorisation of the history (factorization.py)
+ALL_FEATURES = CAPACITY_FEATURES + BASE_FEATURES + MF_FEATURES
+ABLATION_FEATURES = BASE_FEATURES + MF_FEATURES  # same model without capacity/share features
+NO_MF_FEATURES = CAPACITY_FEATURES + BASE_FEATURES  # previous version (before the factorisation)
 CATEGORICAL = ["format", "group", "locality"]
 
 

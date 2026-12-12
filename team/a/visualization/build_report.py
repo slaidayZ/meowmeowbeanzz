@@ -11,12 +11,16 @@ import argparse
 import json
 from pathlib import Path
 
+import sys
+
 import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 A = HERE.parent
 ROOT = A.parents[1]
+sys.path.insert(0, str(ROOT / "team" / "common"))
+from evaluate import batch_risk, load, metrics  # noqa: E402  (shared evaluator functions)
 STR = {"outlet_id": str, "sku_id": str, "rep_id": str}
 
 MODEL_LABELS = {
@@ -26,8 +30,62 @@ MODEL_LABELS = {
     "blend_nocap": "Смесь без ёмкости/доли",
     "capacity_share_nocap": "Модель 1 без ёмкости/доли",
     "hurdle_gbm_nocap": "Модель 2 без ёмкости/доли",
+    "blend_nomf": "Смесь без факторизации (прежняя версия)",
+    "capacity_share_nomf": "Модель 1 без факторизации",
+    "hurdle_gbm_nomf": "Модель 2 без факторизации",
     "starter_clean": "Стартер после очистки",
 }
+
+
+# Every model tried by Team A: OOF file in review/ -> (label, where it comes from, what it is).
+# Missing files are skipped, so the page always shows what is actually on disk.
+TRIED = [
+    ("oof_pred_blend.csv", "Смесь 1+2 (выбрана)", "solution.py", "LAD ёмкость×доля + hurdle-бустинг + факторизация; вес смеси подобран внутри 4 частей"),
+    ("oof_pred_capacity_share.csv", "Модель 1: ёмкость × доля", "solution.py", "медианная регрессия в log1p на ёмкость группы, долю SKU, силу точки, факторизацию"),
+    ("oof_pred_hurdle_gbm.csv", "Модель 2: P(заказ) × объём", "solution.py", "логистическая P(y>0) × L1-бустинг объёма; медиана смеси"),
+    ("oof_pred_blend_nomf.csv", "Смесь без факторизации", "solution.py (абляция)", "та же смесь без признака факторизации = прежняя версия"),
+    ("oof_pred_capacity_share_nomf.csv", "Модель 1 без факторизации", "solution.py (абляция)", ""),
+    ("oof_pred_hurdle_gbm_nomf.csv", "Модель 2 без факторизации", "solution.py (абляция)", ""),
+    ("oof_pred_blend_nocap.csv", "Смесь без ёмкости/доли", "solution.py (абляция)", "проверка гипотезы А: убраны признаки ёмкости и доли"),
+    ("oof_pred_capacity_share_nocap.csv", "Модель 1 без ёмкости/доли", "solution.py (абляция)", ""),
+    ("oof_pred_hurdle_gbm_nocap.csv", "Модель 2 без ёмкости/доли", "solution.py (абляция)", ""),
+    ("oof_pred_blend_v1_before_mf.csv", "Смесь v1 (до факторизации, прошлый запуск)", "архив", "сохранённый OOF первой версии, 1,691×"),
+    ("oof_pred_mf.csv", "Факторизация отдельно", "candidates.py", "точка×SKU ALS по истории + калибровка формат/группа на 4 частях"),
+    ("oof_pred_blend_mf.csv", "Смесь v1 + факторизация (кандидат)", "candidates.py", "проверка перед включением в основную модель"),
+    ("oof_pred_knn.csv", "KNN похожих точек отдельно", "candidates.py", "соседи того же формата, продающие SKU; профиль других товаров и размер"),
+    ("oof_pred_blend_knn.csv", "Смесь + KNN (кандидат)", "candidates.py", ""),
+    ("oof_pred_order_rhythm.csv", "Ритм заказов отдельно", "order_rhythm.py", "частота заказов × размер партии по SKU и формату"),
+    ("oof_pred_blend_rhythm.csv", "Смесь v1 + признаки ритма (кандидат)", "order_rhythm_feature.py", ""),
+    ("oof_pred_starter_clean.csv", "Стартер после очистки", "solution.py", "логика starter_oof на очищенных штуках"),
+    ("starter_raw_common.csv", "Стартер на сырых данных", "team/common/starter_oof.py", "эталон 2,609×"),
+]
+
+
+def tried_models(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    outlets = pd.read_csv(data / "outlets.csv", dtype=STR)
+    new = dict(zip(outlets["outlet_id"], np.where(outlets["opened_at"].notna(), "новая точка", "работает >3 мес.")))
+    rows, segs = [], []
+    for fname, label, src, desc in TRIED:
+        path = review / fname
+        if not path.exists():
+            continue
+        df = load(data, path)
+        df["новая точка"] = df["outlet_id"].astype(str).map(new)
+        lae = np.abs(np.log1p(df["pred"]) - np.log1p(df["units_per_month"]))
+        fold_err = df.assign(e=lae).groupby("fold")["e"].mean()
+        rows.append({"модель": label, "источник": src, **metrics(df["pred"], df["units_per_month"]),
+                     "MAE_log1p": float(lae.mean()), **batch_risk(df),
+                     "по частям (MAE log1p)": " / ".join(f"{x:.3f}" for x in fold_err), "что это": desc, "файл": fname})
+        for col, title in (("type", "тип точки"), ("сегмент_KA", "сети / не сети"), ("group", "товарная группа"),
+                           ("новая точка", "новая точка"), ("fold", "часть (фолд)")):
+            for key, g in df.groupby(col):
+                m = metrics(g["pred"], g["units_per_month"])
+                segs.append({"модель": label, "срез": title, "значение": str(key), "n": m["n"], "ошибка×": m["ошибка×"],
+                             "WAPE,%": m["WAPE,%"], "в±30%,%": m["в±30%,%"], "прогноз/факт": m["прогноз/факт"]})
+    comp = pd.DataFrame(rows).sort_values("ошибка×").reset_index(drop=True)
+    cols = ["модель", "ошибка×", "MAE_log1p", "WAPE,%", "в±30%,%", "прогноз/факт", "прошли бы в план",
+            "из них провал партии", "доля провалов,%", "по частям (MAE log1p)", "источник", "что это", "файл"]
+    return comp[cols], pd.DataFrame(segs)
 
 
 def records(df: pd.DataFrame, digits: int = 3) -> dict:
@@ -43,11 +101,7 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
     skus = pd.read_csv(data / "skus.csv", dtype=STR)
     outlets = pd.read_csv(data / "outlets.csv", dtype=STR)
     reps = pd.read_csv(data / "reps.csv", dtype=STR)
-    comp = pd.read_csv(review / "model_comparison.csv")
-    comp["модель"] = comp["модель"].map(lambda m: MODEL_LABELS.get(m, m))
-    seg = pd.read_csv(review / "segments.csv")
-    seg["модель"] = seg["модель"].map(lambda m: MODEL_LABELS.get(m, m))
-    seg = seg[["модель", "срез", "значение", "n", "ошибка×", "WAPE,%", "в±30%,%", "прогноз/факт", "медиана_log(прогноз/факт)"]]
+    comp, seg = tried_models(data, review)
     cal = pd.read_csv(review / "calibration.csv")
     probq = pd.read_csv(review / "probability_quality.csv")
     misses = pd.read_csv(review / "top_misses.csv", dtype=STR)
@@ -124,7 +178,7 @@ input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 <div class="kpis" id="repKpis"></div></div>
 <div class="card"><h2>Новые постановки (до 15 на ТП) и отказы</h2><div id="repRisk"></div></div>
 <div class="card"><h2>Текущие позиции ТП</h2><div id="repCur"></div></div></section>
-<section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Сравнение моделей (OOF, 2 000 val-пар)</h2><p class="muted">Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div></section>
+<section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Все проверенные модели (OOF, 2 000 val-пар)</h2><p class="muted">Каждая модель, которую пробовала команда А: основной запуск, абляции и эксперименты. Метрики посчитаны функциями общего team/common/evaluate.py по её OOF-файлу. Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div></section>
 <section id="segments"><div class="card"><h2>Ошибка и смещение по сегментам</h2><p class="muted">прогноз/факт &gt;1 — завышение, &lt;1 — занижение. Медиана log — типичное смещение пары.</p><div class="tools"><label>Модель <select id="segModel"></select></label><label>Срез <select id="segCut"></select></label></div><div id="segBars"></div><div id="segTab"></div></div></section>
 <section id="risk"><div class="card"><h2>Все 4 000 test-пар: прогноз, интервал, риск партии</h2><p class="muted"><b>risk_min_pack</b> — обученная (логистическая) вероятность, что за 2 месяца отгрузки не наберут min_pack; её калибровка проверена вне обучения. <b>Уверенность</b> — порог этой вероятности (&lt;0,3 высокая, &lt;0,5 средняя). low_80/high_80 — эмпирический 80% диапазон по OOF-ошибкам формата.</p><div id="riskTab"></div></div></section>
 <section id="calib"><div class="grid2"><div class="card"><h2>Качество вероятностей</h2><div id="probq"></div></div><div class="card"><h2>Калибровка (OOF)</h2><div class="tools"><select id="calSel"></select></div><div id="calBars"></div><div id="calTab"></div></div></div></section>
@@ -151,16 +205,16 @@ function bars(el,items,max,f=fmt){el=document.getElementById(el);el.innerHTML=it
 const col=(T,n)=>T.cols.indexOf(n);
 // models
 const M=D.models,iN=col(M,"модель"),iE=col(M,"ошибка×"),iF=col(M,"доля провалов,%");
-const best=M.rows[0],starter=M.rows.find(r=>r[iN].startsWith("Стартер"));
-document.getElementById("kpis").innerHTML=[["Лучшая модель",best[iN]],["Ошибка× лучшей",fmt(best[iE])],["Ошибка× стартера",fmt(starter[iE])],["Провалы партии лучшей, %",fmt(best[iF])],["Провалы партии стартера, %",fmt(starter[iF])],["Время запуска, с",D.info.runtime_sec]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
-bars("modelBars",M.rows.map(r=>[r[iN],r[iE],r[iN].startsWith("Стартер")?"#999":r[iN].includes("без")?"#b9a36a":"var(--acc)"]),Math.max(...M.rows.map(r=>r[iE])));
+const best=M.rows.find(r=>r[iN].includes("выбрана"))||M.rows[0],starter=M.rows.find(r=>r[iN].startsWith("Стартер"));
+document.getElementById("kpis").innerHTML=[["Выбранная модель",best[iN]],["Ошибка× выбранной",fmt(best[iE])],["Проверено моделей",M.rows.length],["Ошибка× стартера",fmt(starter[iE])],["Провалы партии выбранной, %",fmt(best[iF])],["Провалы партии стартера, %",fmt(starter[iF])],["Время запуска, с",D.info.runtime_sec]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
+bars("modelBars",M.rows.map(r=>[r[iN],r[iE],r[iN].startsWith("Стартер")?"#999":r[iN].includes("выбрана")?"var(--good)":r[iN].includes("без")?"#b9a36a":"var(--acc)"]),Math.max(...M.rows.map(r=>r[iE])));
 table("modelTab",M);
 // segments
 const S=D.segments,sm=document.getElementById("segModel"),sc=document.getElementById("segCut");
 [...new Set(S.rows.map(r=>r[0]))].forEach(m=>sm.add(new Option(m,m)));[...new Set(S.rows.map(r=>r[1]))].forEach(m=>sc.add(new Option(m,m)));
 const segT=table("segTab",S);function segDraw(){const r=S.rows.filter(x=>x[0]===sm.value&&x[1]===sc.value);const ie=col(S,"ошибка×"),ib=col(S,"прогноз/факт"),inn=col(S,"n");
  bars("segBars",r.map(x=>[`${x[2]} (n=${x[inn]}) · прогноз/факт ${fmt(x[ib])}`,x[ie],x[ib]>1.25?"var(--bad)":x[ib]<0.8?"var(--mid)":"var(--acc)"]),Math.max(...r.map(x=>x[ie])));segT.set(S.rows.filter(x=>x[1]===sc.value))}
-sm.value="Смесь 1+2";sm.onchange=segDraw;sc.onchange=segDraw;segDraw();
+sm.value="Смесь 1+2 (выбрана)";sm.onchange=segDraw;sc.onchange=segDraw;segDraw();
 // risk
 table("riskTab",D.risk,{colFilter:true,limit:400});
 // calibration

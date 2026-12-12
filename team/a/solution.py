@@ -8,7 +8,8 @@ One data path, CPU only, seed 42. Writes (all under team/a/):
   review/*.csv, review/report.md, review/run_info.json
   submission/forecast.csv, categories.csv, plan.csv, pair_risk.csv, capacity.csv
 
-Leakage rules: history features never read val answers; every answer-based fit for fold k
+Features: history capacity × SKU share, outlet strength, size, and an outlet × SKU factorisation
+(factorization.py). Leakage rules: history features never read val answers; every answer-based fit for fold k
 (model weights, hyper-parameters, blend weight, risk model, intervals) uses the other four folds
 only, with hyper-parameters tuned by an inner CV over those four folds.
 """
@@ -31,6 +32,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "team" / "common"))
 import features as fe  # noqa: E402
 from base_clean import HIST_END  # noqa: E402
+from factorization import HistoryMF, choose_mf  # noqa: E402
 from folds import fold_of as common_fold_of  # noqa: E402
 from learners import GBM, Design, LADRidge, Logistic  # noqa: E402
 
@@ -246,8 +248,15 @@ def run(data: Path, out_dir: Path) -> None:
     assert (val["fold"] == val["outlet_id"].map(common_fold_of)).all()
     assert val["fold"].value_counts().sort_index().tolist() == [341, 446, 464, 374, 375]
 
+    # outlet × SKU factorisation of the history; rank/L2 chosen on held-out history cells only
+    mf_rank, mf_lambda, mf_grid = choose_mf(F)
+    mf_grid.to_csv(review / "mf_history_tuning.csv", index=False)
+    mf = HistoryMF().fit(F, mf_rank, mf_lambda)
+    print(f"factorisation: rank={mf_rank} lambda={mf_lambda} ({time.time() - t0:.0f}s)", flush=True)
+
     big_outlets = set(F["ship"].loc[F["ship"]["is_big"], "outlet_id"])
     v = fe.add_model_columns(fe.pair_frame(F, val))
+    v["l_mf"] = mf.predict(v)
     v["new_outlet"] = np.where(v["is_new_outlet"], "новая точка", "работает >3 мес.")
     v["big_batch"] = np.where(v["outlet_id"].isin(big_outlets), "точка с крупными партиями (is_big)", "без крупных партий")
     y = v["units_per_month"].to_numpy(float)
@@ -256,7 +265,7 @@ def run(data: Path, out_dir: Path) -> None:
     pack = v["min_pack"].to_numpy(float)
 
     # ---- OOF: outer loop over the 5 shared folds
-    names = ["capacity_share", "hurdle_gbm", "blend", "capacity_share_nocap", "hurdle_gbm_nocap", "blend_nocap"]
+    names = [n + sfx for sfx in ("", "_nocap", "_nomf") for n in ("capacity_share", "hurdle_gbm", "blend")]
     oof = {n: np.zeros(len(v)) for n in names}
     oof_p_pos = np.zeros(len(v))
     oof_risk = np.zeros(len(v))
@@ -265,7 +274,7 @@ def run(data: Path, out_dir: Path) -> None:
     for k in range(N_FOLDS):
         tr, ho = folds != k, folds == k
         dtr, dho = v[tr].reset_index(drop=True), v[ho].reset_index(drop=True)
-        for suffix, cols in (("", fe.ALL_FEATURES), ("_nocap", fe.BASE_FEATURES)):
+        for suffix, cols in (("", fe.ALL_FEATURES), ("_nocap", fe.ABLATION_FEATURES), ("_nomf", fe.NO_MF_FEATURES)):
             p, m1, m2 = fit_family(dtr, ly[tr], folds[tr], cols)
             preds, ppos = predict_family(p, m1, m2, dho)
             for n, lp in preds.items():
@@ -277,11 +286,11 @@ def run(data: Path, out_dir: Path) -> None:
                 ins, _ = predict_family(p, m1, m2, dtr)
                 train_fit.append({"fold": k, "train_ошибка×": float(np.exp(mae_log(ins["blend"], ly[tr]))),
                                   "holdout_ошибка×": float(np.exp(mae_log(preds["blend"], ly[ho])))})
-            params.append({"fold": k, "features": "все" if suffix == "" else "без ёмкости/доли",
+            params.append({"fold": k, "features": {"": "все", "_nocap": "без ёмкости/доли", "_nomf": "без факторизации"}[suffix],
                            "lad_alpha": p["alpha"], "gbm_trees": p["trees"], "w_capacity_share": p["w_capacity_share"]})
         D, rm = fit_risk(dtr, y[tr])
         oof_risk[ho] = rm.predict_proba(D.transform(dho))
-        print(f"fold {k}: train={int(tr.sum())} holdout={int(ho.sum())} {params[-2]} {time.time() - t0:.0f}s", flush=True)
+        print(f"fold {k}: train={int(tr.sum())} holdout={int(ho.sum())} {params[-3]} {time.time() - t0:.0f}s", flush=True)
 
     oof["starter_clean"] = starter_clean(F, v)
 
@@ -303,7 +312,7 @@ def run(data: Path, out_dir: Path) -> None:
             review / f"oof_pred_{n}.csv", index=False, encoding="utf-8")
 
     seg = segment_table(v, {k: oof[k] for k in ["starter_clean", "capacity_share", "hurdle_gbm", "blend",
-                                                 "blend_nocap"]})
+                                                 "blend_nocap", "blend_nomf"]})
     seg.to_csv(review / "segments.csv", index=False, encoding="utf-8")
     pd.DataFrame(params).to_csv(review / "fold_params.csv", index=False)
     pd.DataFrame(train_fit).to_csv(review / "overfit_check.csv", index=False)
@@ -355,6 +364,7 @@ def run(data: Path, out_dir: Path) -> None:
     o = F["outlets"]
     allp = o[["outlet_id"]].merge(F["skus"][["sku_id"]], how="cross")
     A = fe.add_model_columns(fe.pair_frame(F, allp))
+    A["l_mf"] = mf.predict(A)
     preds, ppos = predict_family(p_all, m1, m2, A)
     A["pred"] = np.expm1(np.clip(preds[selected], 0, None))
     A["pred_capacity_share"] = np.expm1(np.clip(preds["capacity_share"], 0, None))
@@ -439,6 +449,7 @@ def run(data: Path, out_dir: Path) -> None:
     info = {"seed": SEED, "python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
             "platform": platform.platform(), "runtime_sec": round(time.time() - t0, 1), "selected": selected,
             "final_params": {k: p_all[k] for k in ["alpha", "trees", "w_capacity_share"]},
+            "mf_rank": mf_rank, "mf_lambda": mf_lambda,
             "sigma_log_resid": sigma_all, "oof_interval80_coverage": cover,
             "plan_counts": plan["action"].value_counts().to_dict(),
             "new_per_rep_max": int(plan[plan["action"] == "new"].groupby("rep_id").size().max()),

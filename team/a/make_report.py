@@ -14,7 +14,8 @@ R, S = A / "review", A / "submission"
 LABEL = {"blend": "Смесь 1+2", "capacity_share": "Модель 1: ёмкость × доля (LAD)",
          "hurdle_gbm": "Модель 2: P(заказ) × объём (бустинг)", "blend_nocap": "Смесь без ёмкости/доли",
          "capacity_share_nocap": "Модель 1 без ёмкости/доли", "hurdle_gbm_nocap": "Модель 2 без ёмкости/доли",
-         "starter_clean": "Стартер после очистки"}
+         "blend_nomf": "Смесь без факторизации (прежняя версия)", "capacity_share_nomf": "Модель 1 без факторизации",
+         "hurdle_gbm_nomf": "Модель 2 без факторизации", "starter_clean": "Стартер после очистки"}
 
 
 def md(df: pd.DataFrame, digits: int = 3) -> str:
@@ -60,7 +61,7 @@ def main() -> None:
 ## Версии и запуск
 - Python {info['python']}, numpy {info['numpy']}, pandas {info['pandas']}; {info['platform']}; только CPU, seed {info['seed']}.
 - Команда: `python team/a/solution.py --data data` — {info['runtime_sec']} с на CPU (лимит 30 мин).
-- Выбрана: **{sel}**; финальные параметры (подобраны CV по 5 частям): {info['final_params']}.
+- Выбрана: **{sel}**; финальные параметры (подобраны CV по 5 частям): {info['final_params']}; факторизация: ранг {info['mf_rank']}, λ {info['mf_lambda']} (выбраны на 10% отложенных клеток истории).
 
 ## Метрики (вне обучения, 2 000 val-пар, 5 частей по магазинам)
 {md(comp[cols])}
