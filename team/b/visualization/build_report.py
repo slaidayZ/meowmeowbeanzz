@@ -29,6 +29,7 @@ def metric_rows(frame: pd.DataFrame, dimension: str) -> list[dict]:
         for model in MODEL_NAMES:
             p = np.maximum(0.0, group[f"pred_{model}"].to_numpy(float))
             row[model + "_error"] = float(np.exp(np.mean(np.abs(np.log1p(p) - np.log1p(y)))))
+            row[model + "_mae"] = float(np.abs(p - y).mean())
             row[model + "_wape"] = float(np.abs(p - y).sum() / max(y.sum(), 1e-12))
         rows.append(row)
     return rows
@@ -67,6 +68,7 @@ def build(oof_path: Path, feature_path: Path, test_path: Path | None, out_path: 
         y = oof["units_per_month"].to_numpy(float)
         overall[model] = {
             "error": float(np.exp(np.mean(np.abs(np.log1p(p) - np.log1p(y))))),
+            "mae": float(np.abs(p - y).mean()),
             "wape": float(np.abs(p - y).sum() / max(y.sum(), 1e-12)),
             "within30": float((np.abs(p[y > 0] - y[y > 0]) <= 0.3 * y[y > 0]).mean()),
             "ratio": float(p.sum() / max(y.sum(), 1e-12)),
@@ -119,6 +121,15 @@ const segs=D.segments[segment.value]||[],sorted=[...segs].sort((a,b)=>a[m+'_erro
 const fg=D.factor_gain,fgmax=Math.max(...fg.map(x=>x.gain),1);$('factorBars').innerHTML=fg.slice(0,10).map(x=>`<div class="barrow"><span>${esc(x.factor)}</span><div class="track"><div class="bar" style="width:${100*x.gain/fgmax}%"></div></div><b>${fmt(x.gain,1)}</b></div>`).join('');$('features').innerHTML=D.features.map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.factor)}</td><td>${fmt(x.gain,2)}</td></tr>`).join('');
 const terms=search.value.trim().toLocaleLowerCase('ru').split(/\s+/).filter(Boolean),filtered=D.rows.filter(r=>!terms.length||terms.every(t=>[r.outlet_id,r.sku_id,r.type,r.group,r.rep_id].join(' ').toLocaleLowerCase('ru').includes(t)));let rows;if(mode.value==='pair'){rows=filtered.map(r=>({key:r.outlet_id+' / '+r.sku_id,label:r.outlet_id+' · '+r.sku_id,detail:r.type+' · '+r.group+' · ТП '+r.rep_id,n:1,actual:+r.units_per_month,base:+r.pred_blend,pred:+r['pred_'+m]}))}else{const g=new Map();for(const r of filtered){const k=r[mode.value];if(!g.has(k))g.set(k,[]);g.get(k).push(r)}rows=[...g.entries()].map(([k,a])=>({key:k,label:k,detail:mode.value==='outlet_id'?a[0].type+' · '+a[0].group+' · ТП '+a[0].rep_id:mode.value==='sku_id'?a[0].group+' · '+new Set(a.map(x=>x.outlet_id)).size+' точек':new Set(a.map(x=>x.outlet_id)).size+' точек',n:a.length,actual:a.reduce((s,x)=>s+(+x.units_per_month||0),0),base:a.reduce((s,x)=>s+(+x.pred_blend||0),0),pred:a.reduce((s,x)=>s+(+x['pred_'+m]||0),0)}))}rows.sort((a,b)=>Math.abs(b.actual-b.pred)-Math.abs(a.actual-a.pred));const max=Math.max(0,Math.ceil(rows.length/PAGE)-1);page=Math.min(page,max);const start=page*PAGE;$('rowsHead').innerHTML='<tr><th>Точка / товар / ТП</th><th>Разрез</th><th>OOF-пар</th><th>Факт, шт./мес.</th><th>Старая смесь</th><th>Выбранная модель</th><th>Изменение</th><th>Абс. ошибка</th></tr>';$('rowsBody').innerHTML=rows.slice(start,start+PAGE).map(r=>`<tr><td>${esc(r.label)}</td><td>${esc(r.detail)}</td><td>${fmt(r.n,0)}</td><td>${fmt(r.actual,1)}</td><td>${fmt(r.base,1)}</td><td>${fmt(r.pred,1)}</td><td>${fmt(r.pred-r.base,1)} (${fmt(100*(r.pred-r.base)/Math.max(r.base,0.1),1)}%)</td><td>${fmt(Math.abs(r.actual-r.pred),1)}</td></tr>`).join('')||'<tr><td colspan="8">Совпадений нет</td></tr>';$('paging').innerHTML=`${fmt(rows.length,0)} строк · ${rows.length?start+1:0}–${Math.min(start+PAGE,rows.length)} <button id="prev">Назад</button><button id="next">Дальше</button>`;$('prev').onclick=()=>{page=Math.max(0,page-1);render()};$('next').onclick=()=>{page=Math.min(max,page+1);render()}}
 for(const el of [model,mode,segment])el.addEventListener('change',()=>{page=0;render()});search.addEventListener('input',()=>{page=0;render()});document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab],.tabpane').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active')});render();</script></html>'''
+
+HTML = HTML.replace('.barrow{display:grid;grid-template-columns:minmax(120px,1.2fr) 3fr 62px;', '.barrow{display:grid;grid-template-columns:minmax(120px,1.2fr) 3fr 150px;')
+HTML = HTML.replace(
+    '<div class="kpi"><strong>${fmt(metric.wape*100,1)}%</strong><span>WAPE</span></div>',
+    '<div class="kpi"><strong>${fmt(metric.wape*100,1)}%</strong><span>WAPE</span></div><div class="kpi"><strong>${fmt(metric.mae,2)} шт.</strong><span>MAE · средняя абсолютная ошибка</span></div>',
+)
+HTML = HTML.replace('<b>${fmt(D.overall[k].error,3)}×</b>', '<b>${fmt(D.overall[k].error,3)}× · MAE ${fmt(D.overall[k].mae,2)}</b>')
+HTML = HTML.replace('<th>Ошибка выбранной модели ×</th><th>Ошибка старой смеси ×</th>', '<th>Ошибка выбранной модели ×</th><th>MAE, шт.</th><th>Ошибка старой смеси ×</th>')
+HTML = HTML.replace("${fmt(r[m+'_error'],3)}×</td><td>${fmt(r.blend_error,3)}×", "${fmt(r[m+'_error'],3)}×</td><td>${fmt(r[m+'_mae'],2)}</td><td>${fmt(r.blend_error,3)}×")
 
 
 def main() -> None:
