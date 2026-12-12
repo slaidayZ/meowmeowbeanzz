@@ -131,4 +131,4 @@ def build(data: Path) -> dict:
     o["log_kzt"] = np.log1p(o["kzt_tot"])
     o["seg"] = np.where(o["is_key_account"] == 1, "KA", o["type"])
     return {"keys": keys, "out": o, "skus": skus, "val": val, "test": test, "sidx": sidx,
-            "target_idx": target_idx, "sales": sales}
+            "target_idx": target_idx, "sales": sales, "ship": ship}

@@ -8,6 +8,8 @@
   team/c/review/*.csv              разрезы ошибок, промахи, перекос выбора, однородность категорий
   team/c/submission/forecast.csv   4 000 test-пар (модель на всех 2 000 val)
   team/c/submission/categories.csv outlet_id, sku_id, category (все 3000 × 40) + categories_desc.csv
+  team/c/submission/plan.csv       rep_id, outlet_id, sku_id, action, units, amount_kzt, kg, reason
+  team/c/submission/supervisor_summary.csv  сводка по супервайзерам
 
 Правило OOF: признаки строятся только из истории отгрузок (ответов val там нет); всё, что учится
 на ответах val (калибровка сдвига, ridge, бустинг), для части k учится на остальных четырёх частях.
@@ -33,6 +35,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 from features_c import build, set_rate  # noqa: E402
 from folds import fold_of  # noqa: E402
 from models_c import SEED, pair_features  # noqa: E402
+from plan_c import build_plan  # noqa: E402
 
 warnings.filterwarnings("ignore")
 KEY = ["outlet_id", "sku_id"]
@@ -268,6 +271,7 @@ def main() -> None:
 
     # --- категории: уровень ожидаемого потенциала (модель), для стоящих пар — 50/50 с их историей
     sg = pd.Series(final.predict(FG[cols]), index=FG.index)
+    grid_raw = sg.copy()  # прогноз модели для всех пар — кандидаты в new / «не ставить»
     hist = keys.set_index(KEY)["y_hist"]
     hi = sg.index.intersection(hist.index)
     sg.loc[hi] = 0.5 * sg.loc[hi] + 0.5 * hist.loc[hi]
@@ -309,6 +313,9 @@ def main() -> None:
     desc.to_csv(sub / "categories_desc.csv", index=False)
     nc = cdf.groupby("sku_id")["category"].nunique()
     print(f"categories.csv: {len(cdf)} строк, категорий на товар {nc.min()}–{nc.max()} (включая KA)")
+    # --- план ТП: current / new / do_not_sell
+    D["data"] = a.data
+    build_plan(D, grid_raw, oofs[best], ly, fold, FG["rule"], FG["pen"], rev, sub)
     print(f"[{time.time() - t0:5.0f}s] готово")
 
 
