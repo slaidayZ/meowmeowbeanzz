@@ -34,7 +34,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 from features_c import build, set_rate  # noqa: E402
 from folds import fold_of  # noqa: E402
-from models_c import SEED, pair_features  # noqa: E402
+from models_c import SEED, Formula, calib_fit, pair_features  # noqa: E402
 from plan_c import build_plan  # noqa: E402
 
 warnings.filterwarnings("ignore")
@@ -42,7 +42,11 @@ KEY = ["outlet_id", "sku_id"]
 # Финальный вариант выбран по протоколу dev/holdout (experiments_c.py, README «Проверка улучшений»):
 # v5 лучше v4 на dev во всех 4 разбиениях (−0,03), но на holdout не лучше (1,644 против 1,642) —
 # по правилу приёмки остаёмся на более простом v4.
-FINAL_VARIANT = "v4_knn"
+# Затем (formula_c.py, README «Формулы вместо ML») принята смесь 80% v4 + 20% структурной формулы:
+# выигрыш маленький, но стабильный (3/3 разбиений dev: 0,004–0,007), holdout† не хуже (1,624 против 1,642).
+FINAL_VARIANT = "v6_v4_formula"
+FORMULA_W = 0.2
+FORMULA_COLS = ["formula_base", "formula_s", "group_name"]
 N_CATS = 6  # категорий на товар (+ KA); выбор — по однородности на val, см. README
 
 
@@ -73,6 +77,32 @@ class Shift:
         return X[self.col].to_numpy() + X[self.by].map(self.g).fillna(self.all).to_numpy()
 
 
+class FormulaBlend:
+    """(1 − w)·v4 + w·формула; у формулы на val калибруются только β (масштаб точки) и сдвиг по группе."""
+
+    def __init__(self, v4_cols, w=0.2):
+        self.v4_cols, self.w = v4_cols, w
+
+    @staticmethod
+    def _u(X):  # cols приходят с повтором g_dead (как в v4) — убираем дубли кадра, чтобы v4 был тем же
+        return X.loc[:, ~X.columns.duplicated()]
+
+    def fit(self, X, y):
+        X = self._u(X)
+        self.v4 = ridge().fit(X[self.v4_cols], y)
+        self.beta, self.shift = calib_fit(X["formula_base"].to_numpy(), X["formula_s"].to_numpy(), y,
+                                          X["group_name"].to_numpy())
+        return self
+
+    def formula(self, X):
+        return (X["formula_base"].to_numpy() + self.beta * X["formula_s"].to_numpy()
+                + X["group_name"].map(self.shift).fillna(self.shift.median()).to_numpy())
+
+    def predict(self, X):
+        X = self._u(X)
+        return (1 - self.w) * self.v4.predict(X[self.v4_cols]) + self.w * self.formula(X)
+
+
 class Blend:
     def __init__(self, makers, w):
         self.makers, self.w = makers, w
@@ -90,15 +120,18 @@ def variant_specs(F: pd.DataFrame) -> dict:
     prof = ["mu", "b", "nobs", "gres", "gn", "g_dead", "s_dead", "pen", "log_qtot", "log_kzt", "n_sku",
             "order_gap", "orders_per_month", "active_share", "hist_months", "new", "ka"] + \
         [c for c in F.columns if c.startswith("sh_")] + G
-    allc = [c for c in F.columns if c not in ("group_name",)]
+    allc = [c for c in F.columns if c not in ("group_name", "formula_base", "formula_s")]
+    v4c = prof + ["knn30", "knn100", "sim", "item5"]
     return {
         "v1_rule": (lambda: Shift("rule", "group_name"), ["rule", "group_name"],
                     "медиана ln(1+q) стоящих пар товар×сегмент×locality, сдвиг по группе (OOF)"),
         "v2_profile": (ridge, prof, "μ[товар,сегмент] + масштаб точки b + профиль/ритм точки, ridge"),
         "v3_mf": (ridge, prof + ["uv2", "uv4", "uv8"], "v2 + ALS-факторы ранга 2/4/8 (матрица точка×товар)"),
-        "v4_knn": (ridge, prof + ["knn30", "knn100", "sim", "item5"], "v2 + kNN похожих точек + item-kNN"),
+        "v4_knn": (ridge, v4c, "v2 + kNN похожих точек + item-kNN"),
         "v5_stack": (lambda: Blend([ridge, hgb], [0.5, 0.5]), [c for c in allc],
                      "все признаки, 0,5·ridge + 0,5·бустинг (L1)"),
+        "v6_v4_formula": (lambda: FormulaBlend(v4c, FORMULA_W), v4c + FORMULA_COLS,
+                          "0,8·v4 + 0,2·формула μ[товар]+s[точка]+a[тип,район,locality × группа]"),
     }
 
 
@@ -184,6 +217,10 @@ def main() -> None:
     FG = pair_features(keys, out, skus, grid)
     grp_of = skus.set_index("sku_id")["group"]
     FG["group_name"] = FG.index.get_level_values("sku_id").map(grp_of)
+    # структурная формула на истории: μ[товар] + s[точка] + a[тип/locality/район × группа]
+    fm = Formula(("type", "locality", "district")).fit(keys, out)
+    fgrid = FG.index.to_frame(index=False)
+    FG["formula_base"], FG["formula_s"] = fm.parts(fgrid, FG["group_name"].to_numpy())
     print(f"[{time.time() - t0:5.0f}s] признаки для {len(FG)} пар (вся сетка точка × товар)")
 
     F = FG.loc[pd.MultiIndex.from_frame(val[KEY])].reset_index(drop=True)
@@ -263,9 +300,13 @@ def main() -> None:
     # --- финальная модель на всех 2 000 val -> test и вся сетка
     maker, cols, _ = specs[best]
     final = maker().fit(F[cols], ly)
-    ridge_m = final.ms[0] if isinstance(final, Blend) else final
+    ridge_m = final.ms[0] if isinstance(final, Blend) else final.v4 if isinstance(final, FormulaBlend) else final
     if hasattr(ridge_m, "steps"):
-        imp = pd.Series(ridge_m[-1].coef_, index=cols).sort_values(key=np.abs, ascending=False)
+        icols = final.v4_cols if isinstance(final, FormulaBlend) else cols
+        imp = pd.Series(ridge_m[-1].coef_, index=icols).sort_values(key=np.abs, ascending=False)
+        if isinstance(final, FormulaBlend):
+            print(f"формула в финале: вес {final.w}, β масштаба точки {final.beta}, "
+                  f"сдвиг по группе {final.shift.round(3).to_dict()}")
         imp.rename("ridge_coef_std").to_csv(rev / "feature_importance.csv")
         print("\n-- важность признаков (ridge, стандартизованные коэф., топ-12)\n" + imp.head(12).round(3).to_string())
     pt = np.expm1(final.predict(FT[cols])).clip(0)

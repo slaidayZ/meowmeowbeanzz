@@ -29,8 +29,8 @@ def rule_pred(keys: pd.DataFrame, out: pd.DataFrame, pairs: pd.DataFrame, min_n:
 class Additive:
     """y[o,s] = mu[s, seg(o)] + b[o]; mu сжимается к mu[s], b — к 0 (ridge), веса = месяцы наблюдения."""
 
-    def __init__(self, lam_b: float = 3.0, lam_mu: float = 20.0, n_iter: int = 15):
-        self.lam_b, self.lam_mu, self.n_iter = lam_b, lam_mu, n_iter
+    def __init__(self, lam_b: float = 3.0, lam_mu: float = 20.0, n_iter: int = 15, eb: bool = False):
+        self.lam_b, self.lam_mu, self.n_iter, self.eb = lam_b, lam_mu, n_iter, eb
 
     def fit(self, keys: pd.DataFrame, out: pd.DataFrame):
         self.outlets = out["outlet_id"].to_numpy()
@@ -47,15 +47,36 @@ class Additive:
         w = np.sqrt(keys["w"].to_numpy(float))
         gi = self.o_seg[oi]
         nO, nS, nG = len(self.outlets), len(self.skus), len(self.seg_names)
-        b = np.zeros(nO)
-        for _ in range(self.n_iter):
-            r = y - b[oi]
-            ms = np.bincount(si, w * r, nS) / np.bincount(si, w, nS)
-            num = np.zeros((nS, nG)); den = np.zeros((nS, nG))
-            np.add.at(num, (si, gi), w * r); np.add.at(den, (si, gi), w)
-            mu = (num + self.lam_mu * ms[:, None]) / (den + self.lam_mu)
-            r = y - mu[si, gi]
-            b = np.bincount(oi, w * r, nO) / (np.bincount(oi, w, nO) + self.lam_b)
+        lam_mu = np.full(nG, float(self.lam_mu))
+        lam_b = np.full(nO, float(self.lam_b))
+        for rnd in range(2 if self.eb else 1):
+            b = np.zeros(nO)
+            for _ in range(self.n_iter):
+                r = y - b[oi]
+                ms = np.bincount(si, w * r, nS) / np.bincount(si, w, nS)
+                num = np.zeros((nS, nG)); den = np.zeros((nS, nG))
+                np.add.at(num, (si, gi), w * r); np.add.at(den, (si, gi), w)
+                mu = (num + lam_mu[None, :] * ms[:, None]) / (den + lam_mu[None, :])
+                r = y - mu[si, gi]
+                b = np.bincount(oi, w * r, nO) / (np.bincount(oi, w, nO) + lam_b)
+            if self.eb and rnd == 0:
+                # эмпирический Байес: λ = σ²/τ² — для μ[товар, сегмент] отдельно по сегменту (сети, АЗС, …),
+                # для масштаба точки b — отдельно для новых/старых точек и сетей
+                res = y - mu[si, gi] - b[oi]
+                s2 = float((w * res ** 2).sum() / w.sum())
+                raw = num / np.where(den > 0, den, np.nan) - ms[:, None]
+                for g in range(nG):
+                    ok = den[:, g] > 0
+                    t2 = np.nanvar(raw[ok, g]) - np.mean(s2 / den[ok, g])
+                    lam_mu[g] = float(np.clip(s2 / max(t2, 1e-3), 0.5, 200))
+                wb = np.bincount(oi, w, nO)
+                rb = np.bincount(oi, w * (y - mu[si, gi]), nO) / np.where(wb > 0, wb, np.nan)
+                grp_b = getattr(self, "outlet_groups", np.zeros(nO, int))
+                for g in np.unique(grp_b):
+                    ok = (grp_b == g) & (wb > 0)
+                    t2 = np.nanvar(rb[ok]) - np.mean(s2 / wb[ok])
+                    lam_b[grp_b == g] = float(np.clip(s2 / max(t2, 1e-3), 0.1, 100))
+                self.lam_mu_eb, self.lam_b_eb = lam_mu.copy(), lam_b.copy()
         self.mu, self.b = mu, b
         self.n_obs = np.bincount(oi, minlength=nO)
         self.oi, self.si, self.y, self.wt = oi, si, y, w
@@ -177,12 +198,16 @@ OUTLET_COLS = ["log_qtot", "log_kzt", "n_sku", "log_area", "checkouts_imp", "ord
 
 
 def pair_features(keys: pd.DataFrame, out: pd.DataFrame, skus: pd.DataFrame, pairs: pd.DataFrame,
-                  mf_cfg=((2, 5.0), (4, 5.0), (8, 20.0)), knn_ks=(30, 100)) -> pd.DataFrame:
+                  mf_cfg=((2, 5.0), (4, 5.0), (8, 20.0)), knn_ks=(30, 100), eb: bool = False) -> pd.DataFrame:
     """Признаки пары (точка, товар) — только из истории отгрузок (ответы val не используются)."""
     p = pairs[["outlet_id", "sku_id"]].reset_index(drop=True)
     info = p.merge(skus[["sku_id", "group", "price_kzt", "min_pack"]], on="sku_id", how="left").merge(
         out, on="outlet_id", how="left")
-    add = Additive(lam_b=3).fit(keys, out)
+    add = Additive(lam_b=3, eb=eb)
+    if eb:  # группы точек для своего τ² масштаба: сеть / новая / прочие
+        add.outlet_groups = np.where(out["is_key_account"].to_numpy() == 1, 2,
+                                     np.where(out["is_new_outlet"].to_numpy(), 1, 0))
+    add.fit(keys, out)
     oi, si = add.index(p)
     F = pd.DataFrame(index=p.index)
     F["mu"] = add.base(p)
@@ -270,3 +295,86 @@ def feed_features(keys: pd.DataFrame, out: pd.DataFrame, pairs: pd.DataFrame) ->
     F["is_prem"] = p["sku_id"].isin(PREMIUM).astype(int).to_numpy()
     F.index = pd.MultiIndex.from_frame(p)
     return F
+
+
+# ---------------------------------------------------------------- 1. структурная формула
+class Formula:
+    """Аддитивная модель в ln(1+q) по стоящим парам. Члены: товар, точка и «сродства» уровень × группа."""
+
+    def __init__(self, terms=("type", "locality", "district"), lam_s=3.0, lam_a=20.0, n_iter=25):
+        self.terms, self.lam_s, self.lam_a, self.n_iter = tuple(terms), lam_s, lam_a, n_iter
+
+    def _codes(self, out_rows: pd.DataFrame, grp: np.ndarray):
+        return {t: (out_rows[t].astype(str).to_numpy(), grp) for t in self.terms}
+
+    def fit(self, keys: pd.DataFrame, out: pd.DataFrame):
+        o = out.set_index("outlet_id")
+        self.o = o
+        kr = o.loc[keys["outlet_id"]]
+        y = keys["y_hist"].to_numpy(float)
+        w = np.sqrt(keys["w"].to_numpy(float))
+        sku = keys["sku_id"].to_numpy()
+        grp = keys["group"].to_numpy()
+        outl = keys["outlet_id"].to_numpy()
+        lv = {t: pd.Series(kr[t].astype(str).to_numpy() + "|" + grp) for t in self.terms}
+        codes = {t: pd.factorize(lv[t])[0] for t in self.terms}
+        names = {t: pd.factorize(lv[t])[1] for t in self.terms}
+        sc, sn = pd.factorize(sku)
+        oc, on = pd.factorize(outl)
+        eff = {t: np.zeros(len(names[t])) for t in self.terms}
+        mu, s = np.zeros(len(sn)), np.zeros(len(on))
+        def part(excl):
+            tot = mu[sc] + s[oc]
+            for t in self.terms:
+                tot = tot + eff[t][codes[t]]
+            return tot - excl
+        for _ in range(self.n_iter):
+            r = y - part(mu[sc]); mu = np.bincount(sc, w * r) / np.bincount(sc, w)
+            for t in self.terms:
+                r = y - part(eff[t][codes[t]])
+                eff[t] = np.bincount(codes[t], w * r) / (np.bincount(codes[t], w) + self.lam_a)
+            r = y - part(s[oc]); s = np.bincount(oc, w * r) / (np.bincount(oc, w) + self.lam_s)
+        self.mu = pd.Series(mu, index=sn)
+        self.s = pd.Series(s, index=on)
+        self.eff = {t: pd.Series(eff[t], index=names[t]) for t in self.terms}
+        self.n = {t: pd.Series(np.bincount(codes[t]), index=names[t]) for t in self.terms}
+        self.resid = y - part(0)
+        return self
+
+    def parts(self, pairs: pd.DataFrame, grp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(структура без точки, масштаб точки s) для пар."""
+        rows = self.o.loc[pairs["outlet_id"]]
+        base = pairs["sku_id"].map(self.mu).to_numpy()
+        for t in self.terms:
+            key = rows[t].astype(str).to_numpy() + "|" + grp
+            base = base + pd.Series(key).map(self.eff[t]).fillna(0).to_numpy()
+        return base, pairs["outlet_id"].map(self.s).fillna(0).to_numpy()
+
+
+def calib_oof(base, s, ly, grp, fold, betas=np.round(np.arange(0, 1.01, 0.05), 2)):
+    """Сдвиг по группе + наклон β к масштабу точки, β выбирается на обучающих частях (по ошибке×)."""
+    res, chosen = np.zeros(len(ly)), []
+    for k in range(5):
+        tr, te = fold != k, fold == k
+        best = None
+        for b in betas:
+            p = base + b * s
+            sh = pd.Series(ly[tr] - p[tr]).groupby(grp[tr]).median()
+            e = np.mean(np.abs(p[tr] + pd.Series(grp[tr]).map(sh).to_numpy() - ly[tr]))
+            if best is None or e < best[0]:
+                best = (e, b, sh)
+        _, b, sh = best
+        chosen.append(b)
+        res[te] = base[te] + b * s[te] + pd.Series(grp[te]).map(sh).fillna(sh.median()).to_numpy()
+    return res, chosen
+
+
+def calib_fit(base, s, ly, grp, betas=np.round(np.arange(0, 1.01, 0.05), 2)):
+    best = None
+    for b in betas:
+        p = base + b * s
+        sh = pd.Series(ly - p).groupby(grp).median()
+        e = np.mean(np.abs(p + pd.Series(grp).map(sh).to_numpy() - ly))
+        if best is None or e < best[0]:
+            best = (e, b, sh)
+    return best[1], best[2]
