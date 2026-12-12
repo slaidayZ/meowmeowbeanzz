@@ -1,353 +1,459 @@
-"""Team A: store capacity, assortment share, and placement economics.
+"""Team A — capacity × share forecast of new placements, batch risk and rep plan.
 
-Builds leakage-safe OOF predictions on the shared five outlet folds, then fits
-the same two models on all val labels for test_pairs. Source data is read-only.
+  python team/a/solution.py --data data
+
+One data path, CPU only, seed 42. Writes (all under team/a/):
+  review/oof.csv               outlet_id,sku_id,fold,units_per_month  (selected model, OOF, not rounded)
+  review/oof_pred_<model>.csv  outlet_id,sku_id,pred  (format of team/common/evaluate.py)
+  review/*.csv, review/report.md, review/run_info.json
+  submission/forecast.csv, categories.csv, plan.csv, pair_risk.csv, capacity.csv
+
+Leakage rules: history features never read val answers; every answer-based fit for fold k
+(model weights, hyper-parameters, blend weight, risk model, intervals) uses the other four folds
+only, with hyper-parameters tuned by an inner CV over those four folds.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import platform
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "team" / "common"))
-from base_clean import load_clean  # noqa: E402
-from folds import N_FOLDS, add_folds  # noqa: E402
+import features as fe  # noqa: E402
+from base_clean import HIST_END  # noqa: E402
+from folds import fold_of as common_fold_of  # noqa: E402
+from learners import GBM, Design, LADRidge, Logistic  # noqa: E402
 
-PRICE_REALIZATION = 0.965  # typical shipment amount is ~96.5% of catalogue price
-
-def prepare(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Return pair features, labels, full capacity grid, and cleaned reference tables."""
-    shipments, outlets = load_clean(data_dir)
-    skus = pd.read_csv(data_dir / "skus.csv", encoding="utf-8-sig")
-    val = add_folds(pd.read_csv(data_dir / "val_pairs.csv", encoding="utf-8-sig"))
-    test = pd.read_csv(data_dir / "test_pairs.csv", encoding="utf-8-sig")
-
-    sku_info = skus[["sku_id", "group", "price_kzt", "min_pack", "weight_kg"]].copy()
-    outlet_info = outlets[["outlet_id", "type", "area_m2_imp", "checkouts_imp", "is_key_account", "is_new_outlet", "rep_id"]].copy()
-    fmt = np.where(outlet_info["is_key_account"].fillna(0).astype(int) == 1, "KA", outlet_info["type"].astype(str))
-    outlet_info["format"] = fmt
-
-    # Shipment quantities are repaired row by row by the shared cleaner before aggregation.
-    sales = shipments.loc[shipments["is_sale"], ["outlet_id", "sku_id", "units", "amount_kzt"]].copy()
-    sales = sales.merge(sku_info[["sku_id", "group"]], on="sku_id", how="left", validate="many_to_one")
-    sku_month = sales.groupby(["outlet_id", "sku_id", "group"], as_index=False).agg(
-        units_year=("units", "sum"), value_year=("amount_kzt", "sum")
-    )
-    sku_month["units_month"] = sku_month["units_year"] / 12.0
-    sku_month["value_month"] = sku_month["value_year"] / 12.0
-
-    group_capacity = sku_month.groupby(["outlet_id", "group"], as_index=False).agg(
-        raw_group_capacity=("units_month", "sum"),
-        raw_group_value=("value_month", "sum"),
-        group_sku_count=("sku_id", "nunique"),
-    )
-    all_capacity = group_capacity.groupby("outlet_id", as_index=False).agg(
-        raw_total_capacity=("raw_group_capacity", "sum"),
-        raw_total_value=("raw_group_value", "sum"),
-    )
-    outlets_full = outlet_info.merge(all_capacity, on="outlet_id", how="left")
-    outlets_full[["raw_total_capacity", "raw_total_value"]] = outlets_full[["raw_total_capacity", "raw_total_value"]].fillna(0)
-
-    # Complete outlet × product-group grid lets us estimate true zero capacity
-    # as well as observed demand, instead of taking medians only over buyers.
-    groups = sorted(sku_info["group"].dropna().astype(str).unique())
-    capacity_profile = outlets_full.assign(_key=1).merge(
-        pd.DataFrame({"group": groups, "_key": 1}), on="_key", how="inner"
-    ).drop(columns="_key")
-    capacity_profile = capacity_profile.merge(group_capacity, on=["outlet_id", "group"], how="left", validate="one_to_one")
-    capacity_profile["raw_group_capacity"] = capacity_profile["raw_group_capacity"].fillna(0.0)
-    capacity_profile["raw_group_value"] = capacity_profile["raw_group_value"].fillna(0.0)
-    capacity_profile["group_sku_count"] = capacity_profile["group_sku_count"].fillna(0).astype(int)
-
-    fmt_refs = outlets_full.groupby("format").agg(
-        area_ref=("area_m2_imp", "median"), checkout_ref=("checkouts_imp", "median"), total_ref=("raw_total_capacity", "median")
-    )
-    type_refs = outlets_full.groupby("type").agg(
-        area_ref_type=("area_m2_imp", "median"), checkout_ref_type=("checkouts_imp", "median"), total_ref_type=("raw_total_capacity", "median")
-    )
-    capacity_profile = capacity_profile.join(fmt_refs, on="format").join(type_refs, on="type")
-    format_group = capacity_profile.groupby(["format", "group"])["raw_group_capacity"].median().to_dict()
-    format_positive = capacity_profile.loc[capacity_profile["raw_group_capacity"] > 0].groupby(["format", "group"])["raw_group_capacity"].median().to_dict()
-    format_penetration = capacity_profile.groupby(["format", "group"])["raw_group_capacity"].apply(lambda s: float((s > 0).mean())).to_dict()
-    global_positive = capacity_profile.loc[capacity_profile["raw_group_capacity"] > 0].groupby("group")["raw_group_capacity"].median().to_dict()
-    global_group = capacity_profile.groupby("group")["raw_group_capacity"].median().to_dict()
-
-    refs = []
-    for r in capacity_profile[["format", "group"]].itertuples(index=False, name=None):
-        fmt, group = r
-        ref = float(format_group.get((fmt, group), 0.0))
-        if ref <= 0:
-            ref = float(format_positive.get((fmt, group), global_positive.get(group, global_group.get(group, 0.0)))) * float(format_penetration.get((fmt, group), 1.0))
-        refs.append(ref)
-    capacity_profile["format_group_ref"] = refs
-
-    area_ratio = (capacity_profile["area_m2_imp"] / capacity_profile["area_ref"].replace(0, np.nan)).fillna(
-        capacity_profile["area_m2_imp"] / capacity_profile["area_ref_type"].replace(0, np.nan)
-    ).fillna(1).clip(0.25, 4)
-    checkout_ratio = (capacity_profile["checkouts_imp"] / capacity_profile["checkout_ref"].replace(0, np.nan)).fillna(
-        capacity_profile["checkouts_imp"] / capacity_profile["checkout_ref_type"].replace(0, np.nan)
-    ).fillna(1).clip(0.25, 4)
-    capacity_profile["size_index"] = np.sqrt(area_ratio * checkout_ratio).clip(0.5, 2.0)
-    expected_total = capacity_profile["total_ref"].fillna(capacity_profile["total_ref_type"]).replace(0, np.nan)
-    total_scale = (capacity_profile["raw_total_capacity"] / expected_total).where(
-        capacity_profile["raw_total_capacity"] > 0, capacity_profile["size_index"]
-    ).fillna(capacity_profile["size_index"]).clip(0.25, 4)
-    capacity_profile["capacity_scale"] = (0.65 * total_scale + 0.35 * capacity_profile["size_index"]).clip(0.35, 3.0)
-    capacity_profile["expected_group_capacity"] = capacity_profile["format_group_ref"] * capacity_profile["capacity_scale"]
-    observed_weight = capacity_profile["group_sku_count"] / (capacity_profile["group_sku_count"] + 3.0)
-    capacity_profile["capacity"] = (
-        observed_weight * capacity_profile["raw_group_capacity"]
-        + (1.0 - observed_weight) * capacity_profile["expected_group_capacity"]
-    ).clip(lower=0)
-
-    pairs = pd.concat([
-        val[["outlet_id", "sku_id", "fold"]].assign(split="val"),
-        test[["outlet_id", "sku_id"]].assign(split="test"),
-    ], ignore_index=True)
-    pairs = pairs.merge(outlet_info, on="outlet_id", how="left", validate="many_to_one")
-    pairs = pairs.merge(sku_info, on="sku_id", how="left", validate="many_to_one")
-    pairs = pairs.merge(
-        capacity_profile[["outlet_id", "group", "raw_group_capacity", "raw_group_value", "group_sku_count", "raw_total_capacity", "raw_total_value", "expected_group_capacity", "capacity", "size_index", "capacity_scale"]],
-        on=["outlet_id", "group"], how="left", validate="many_to_one",
-    )
-
-    pairs["format"] = pairs["format"].fillna("unknown").astype(str)
-    pairs["group"] = pairs["group"].fillna("unknown").astype(str)
-    pairs["sku_id"] = pairs["sku_id"].astype(str)
-    pairs["area_m2_imp"] = pd.to_numeric(pairs["area_m2_imp"], errors="coerce").fillna(0)
-    pairs["checkouts_imp"] = pd.to_numeric(pairs["checkouts_imp"], errors="coerce").fillna(0)
-    return pairs, val, test, shipments, capacity_profile, outlets, skus
+SEED = 42
+N_FOLDS = 5
+PRICE_REALIZATION = 0.965
+LAD_ALPHAS = [1.0, 3.0, 10.0, 30.0]
+GBM_STOPS = [150, 300, 500]
+BLEND_WEIGHTS = np.round(np.linspace(0, 1, 11), 2)
+RISK_ALPHA = 10.0
+MAX_NEW_PER_REP = 15
+STR = {"outlet_id": str, "sku_id": str}
 
 
-def _shrunk_rate(train: pd.DataFrame, value: str, group_cols: list[str], base_cols: list[str], prior_n: float, fallback: float) -> dict[tuple, float]:
-    """Smoothed conditional mean; low-count SKU/format cells shrink to format/group."""
-    base = train.groupby(base_cols, dropna=False)[value].mean().to_dict()
-    stats = train.groupby(group_cols, dropna=False)[value].agg(["sum", "count"])
-    result = {}
-    for key, row in stats.iterrows():
-        key_tuple = key if isinstance(key, tuple) else (key,)
-        base_key = tuple(key_tuple[group_cols.index(c)] for c in base_cols)
-        prior = float(base.get(base_key, fallback))
-        result[key_tuple] = (float(row["sum"]) + prior_n * prior) / (float(row["count"]) + prior_n)
-    return result
+def fold_of(outlet_id: str) -> int:
+    return int(hashlib.sha256(outlet_id.encode("utf-8")).hexdigest()[:8], 16) % 5
 
 
-def _get(mapping: dict[tuple, float], keys: tuple, default: float) -> float:
-    return float(mapping.get(keys, default))
+def metric_row(pred, y) -> dict:
+    pred = np.clip(np.asarray(pred, float), 0, None)
+    y = np.asarray(y, float)
+    m = y > 0
+    lae = np.abs(np.log1p(pred) - np.log1p(y))
+    return {"n": int(len(y)), "MAE_log1p": float(lae.mean()), "ошибка×": float(np.exp(lae.mean())),
+            "WAPE,%": float(100 * np.abs(pred - y).sum() / max(y.sum(), 1e-9)),
+            "в±30%,%": float(100 * (np.abs(pred[m] - y[m]) <= 0.3 * y[m]).mean()) if m.any() else np.nan,
+            "прогноз/факт": float(pred.sum() / max(y.sum(), 1e-9)),
+            "медиана_log(прогноз/факт)": float(np.median(np.log1p(pred) - np.log1p(y)))}
 
 
-def fit_predict(train: pd.DataFrame, query: pd.DataFrame, y: np.ndarray) -> dict[str, np.ndarray]:
-    """Two requested models plus simple baselines, fitted only on train labels."""
-    train = train.copy()
-    train["target"] = np.asarray(y, dtype=float)
-    train["share"] = train["target"] / (train["capacity"] + train["target"] + 1e-9)
-    train["positive"] = (train["target"] > 0).astype(float)
-    train["positive_share"] = np.where(train["positive"] > 0, train["share"], np.nan)
-
-    group_format_share = train.groupby(["group", "format"])["share"].median().to_dict()
-    sku_format_share = _shrunk_rate(train, "share", ["sku_id", "group", "format"], ["group", "format"], 12.0, 0.1)
-    group_format_p = train.groupby(["group", "format"])["positive"].mean().to_dict()
-    sku_format_p = _shrunk_rate(train, "positive", ["sku_id", "group", "format"], ["group", "format"], 10.0, 0.5)
-    positive = train.loc[train["target"] > 0].copy()
-    if positive.empty:
-        group_positive_share = {}
-        sku_positive_share = {}
-    else:
-        group_positive_share = positive.groupby(["group", "format"])["positive_share"].median().to_dict()
-        sku_positive_share = _shrunk_rate(positive, "positive_share", ["sku_id", "group", "format"], ["group", "format"], 8.0, 0.2)
-
-    cap_pred, hurdle_pred, median_pred, risk_pred, probability_pred = [], [], [], [], []
-    risk_tables: dict[str, tuple[dict, dict]] = {}
-    for sku, min_pack in query[["sku_id", "min_pack"]].drop_duplicates().itertuples(index=False, name=None):
-        risk_frame = train.copy()
-        risk_frame["_fail"] = (2.0 * risk_frame["target"] < float(min_pack)).astype(float)
-        risk_base = risk_frame.groupby(["group", "format"])["_fail"].mean().to_dict()
-        risk_cell = _shrunk_rate(risk_frame, "_fail", ["sku_id", "group", "format"], ["group", "format"], 12.0, 0.5)
-        risk_tables[str(sku)] = (risk_base, risk_cell)
-    for r in query.itertuples(index=False):
-        cap = max(0.0, float(r.capacity))
-        gf = (str(r.group), str(r.format))
-        sgf = (str(r.sku_id), str(r.group), str(r.format))
-        fallback_share = float(group_format_share.get(gf, 0.05))
-        share = np.clip(_get(sku_format_share, sgf, fallback_share), 0.001, 0.85)
-        cap_pred.append(cap * share / (1.0 - share))
-
-        p = np.clip(_get(sku_format_p, sgf, float(group_format_p.get(gf, 0.5))), 0.01, 0.99)
-        probability_pred.append(p)
-        pos_share = np.clip(_get(sku_positive_share, sgf, float(group_positive_share.get(gf, share))), 0.001, 0.85)
-        positive_units = cap * pos_share / (1.0 - pos_share)
-        hurdle_pred.append(p * positive_units)
-
-        cell = train[(train["sku_id"] == str(r.sku_id)) & (train["format"] == str(r.format))]["target"]
-        if len(cell) < 5:
-            cell = train[(train["sku_id"] == str(r.sku_id))]["target"]
-        median_pred.append(float(cell.median()) if len(cell) else float(train["target"].median()))
-
-        # Probability that two months' demand is below the minimum order pack.
-        base_risk, cell_risk = risk_tables[str(r.sku_id)]
-        risk_pred.append(np.clip(_get(cell_risk, sgf, float(base_risk.get(gf, 0.5))), 0.0, 1.0))
-
-    return {
-        "capacity_share": np.maximum(0, np.asarray(cap_pred)),
-        "hurdle": np.maximum(0, np.asarray(hurdle_pred)),
-        "median_format": np.maximum(0, np.asarray(median_pred)),
-        "prob_regular": np.asarray(probability_pred),
-        "risk_2m": np.asarray(risk_pred),
-    }
+def mae_log(pred_log, ly) -> float:
+    return float(np.mean(np.abs(np.clip(pred_log, 0, None) - ly)))
 
 
-def make_category_table(outlets: pd.DataFrame, skus: pd.DataFrame, profile: pd.DataFrame) -> pd.DataFrame:
-    """Three to six size/capacity bands per SKU and a separate key-account class."""
+# --------------------------------------------------------------------------- models
+class CapacityShareLAD:
+    """Model 1: log-linear capacity × share (median regression, ridge)."""
+    name = "capacity_share"
+
+    def __init__(self, cols, alpha):
+        self.cols, self.alpha = cols, alpha
+
+    def fit(self, d, ly):
+        self.D = Design(self.cols, fe.CATEGORICAL).fit(d)
+        self.m = LADRidge(self.alpha).fit(self.D.transform(d), ly)
+        return self
+
+    def predict_log(self, d):
+        return self.m.predict(self.D.transform(d))
+
+
+class HurdleGBM:
+    """Model 2: P(repeat order, y>0) × volume when ordered (L1 boosting on log1p y).
+    The point forecast is the median of the mixture (optimal for the |log1p| metric):
+    0 if P(y>0) < 0.5, otherwise the (0.5-(1-p))/p quantile of the positive part."""
+    name = "hurdle_gbm"
+
+    def __init__(self, cols, n_trees):
+        self.cols, self.n_trees = cols, n_trees
+
+    def fit(self, d, ly):
+        self.D = Design(self.cols, fe.CATEGORICAL).fit(d)
+        x = self.D.transform(d)
+        pos = ly > 0
+        self.p_model = Logistic(10.0).fit(x, pos.astype(float))
+        self.gbm = GBM(n_trees=max(GBM_STOPS), lr=0.05, depth=3, min_leaf=20, seed=SEED).fit(x[pos, 1:], ly[pos])
+        res = ly[pos] - self.gbm.predict(x[pos, 1:], self.n_trees)
+        self.res_q = np.quantile(res, np.linspace(0, 1, 101))
+        return self
+
+    def p_positive(self, d):
+        return self.p_model.predict_proba(self.D.transform(d))
+
+    def predict_log(self, d, n_trees=None):
+        x = self.D.transform(d)
+        med = self.gbm.predict(x[:, 1:], n_trees or self.n_trees)
+        p = self.p_model.predict_proba(x)
+        q = np.clip((0.5 - (1 - p)) / np.maximum(p, 1e-9), 0, 1)
+        shift = np.interp(q, np.linspace(0, 1, 101), self.res_q) - np.interp(0.5, np.linspace(0, 1, 101), self.res_q)
+        return np.where(p < 0.5, 0.0, med + shift)
+
+
+def inner_tune(d: pd.DataFrame, ly: np.ndarray, folds: np.ndarray, cols: list[str]) -> dict:
+    """Choose LAD alpha, GBM trees and blend weight by CV over the given (training) folds only."""
+    lad_oof = {a: np.zeros(len(ly)) for a in LAD_ALPHAS}
+    gbm_oof = {t: np.zeros(len(ly)) for t in GBM_STOPS}
+    for k in np.unique(folds):
+        tr, ho = folds != k, folds == k
+        for a in LAD_ALPHAS:
+            lad_oof[a][ho] = CapacityShareLAD(cols, a).fit(d[tr], ly[tr]).predict_log(d[ho])
+        h = HurdleGBM(cols, max(GBM_STOPS)).fit(d[tr], ly[tr])
+        for t in GBM_STOPS:
+            gbm_oof[t][ho] = h.predict_log(d[ho], t)
+    alpha = min(LAD_ALPHAS, key=lambda a: mae_log(lad_oof[a], ly))
+    trees = min(GBM_STOPS, key=lambda t: mae_log(gbm_oof[t], ly))
+    w = min(BLEND_WEIGHTS, key=lambda w: mae_log(w * lad_oof[alpha] + (1 - w) * gbm_oof[trees], ly))
+    resid = (w * lad_oof[alpha] + (1 - w) * gbm_oof[trees]) - ly
+    return {"alpha": alpha, "trees": trees, "w_capacity_share": float(w), "inner_resid": resid,
+            "inner_blend_log": w * lad_oof[alpha] + (1 - w) * gbm_oof[trees]}
+
+
+def fit_family(d, ly, folds, cols):
+    """Tune inside the training folds, then fit both models on all training rows."""
+    p = inner_tune(d, ly, folds, cols)
+    m1 = CapacityShareLAD(cols, p["alpha"]).fit(d, ly)
+    m2 = HurdleGBM(cols, p["trees"]).fit(d, ly)
+    return p, m1, m2
+
+
+def predict_family(p, m1, m2, q):
+    l1, l2 = m1.predict_log(q), m2.predict_log(q)
+    lb = p["w_capacity_share"] * l1 + (1 - p["w_capacity_share"]) * l2
+    return {"capacity_share": l1, "hurdle_gbm": l2, "blend": lb}, m2.p_positive(q)
+
+
+RISK_COLS = fe.ALL_FEATURES + ["l_m1_vs_pack", "l_idx_vs_pack"]
+
+
+def fit_risk(d, y):
+    """Trained probability that two months of shipments stay below min_pack."""
+    D = Design(RISK_COLS, fe.CATEGORICAL).fit(d)
+    fail = (2 * y < d["min_pack"].to_numpy(float)).astype(float)
+    return D, Logistic(RISK_ALPHA).fit(D.transform(d), fail)
+
+
+def lognormal_risk(pred_log, min_pack, sigma):
+    """Approximation from the point forecast: P(2y < min_pack) with log1p residual ~ N(0, sigma)."""
+    from math import erf, sqrt
+    z = (np.log1p(min_pack / 2.0) - pred_log) / sigma
+    return 0.5 * (1 + np.vectorize(erf)(z / sqrt(2)))
+
+
+# --------------------------------------------------------------------------- starter
+def starter_clean(F: dict, pairs: pd.DataFrame) -> np.ndarray:
+    """Starter logic (team/common/starter_clean.py) on cleaned units — reproduced, no val answers."""
+    ship = F["ship"]
+    ship = ship[~ship["is_dup"]]
+    sales = ship[(ship["doc_type"] == "отгрузка") & (ship["units"] > 0)]
+    g = sales.groupby(["outlet_id", "sku_id"])
+    st = pd.DataFrame({"first": g["date"].min(), "n_ship": g.size()})
+    st["units"] = ship.groupby(["outlet_id", "sku_id"])["units"].sum().reindex(st.index).clip(lower=0)
+    first = pd.to_datetime(st["first"])
+    months = (HIST_END.year - first.dt.year) * 12 + (HIST_END.month - first.dt.month) + 1
+    st["q"] = st["units"] / months.clip(lower=1)
+    stocked = st[st["n_ship"] >= 2].reset_index()
+    o = F["outlets"]
+    cat = dict(zip(o["outlet_id"], np.where(o["is_key_account"] == 1, "KA", o["type"])))
+    stocked["category"] = stocked["outlet_id"].map(cat)
+    rate = stocked.groupby(["sku_id", "category"])["q"].median().rename("rate").reset_index()
+    sku_med = stocked.groupby("sku_id")["q"].median().rename("sku_median").reset_index()
+    f = pairs[["outlet_id", "sku_id"]].copy()
+    f["category"] = f["outlet_id"].map(cat)
+    f = f.merge(rate, on=["sku_id", "category"], how="left").merge(sku_med, on="sku_id", how="left")
+    return f["rate"].fillna(f["sku_median"]).fillna(0).to_numpy(float)
+
+
+# --------------------------------------------------------------------------- reports
+SEGMENTS = [("format", "формат (сеть отдельно)"), ("type", "тип точки"), ("group", "товарная группа"),
+            ("new_outlet", "новая точка"), ("locality", "местность"), ("big_batch", "крупные партии")]
+
+
+def segment_table(v: pd.DataFrame, models: dict) -> pd.DataFrame:
     rows = []
-    for sku in skus.itertuples(index=False):
-        subset = profile.loc[profile["sku_id"].eq(str(sku.sku_id))].copy()
-        regular = subset.loc[~subset["format"].eq("KA")]
-        if len(regular):
-            bins = min(6, max(3, int(round(np.sqrt(len(regular) / 3)))))
-            try:
-                regular["band"] = pd.qcut(regular["capacity"].rank(method="first"), q=min(bins, len(regular)), labels=False, duplicates="drop")
-            except ValueError:
-                regular["band"] = 0
-            regular["category"] = "обычный формат · ёмкость " + (regular["band"].astype(int) + 1).astype(str)
-            rows.append(regular[["outlet_id", "sku_id", "category"]])
-        key = subset.loc[subset["format"].eq("KA")].copy()
-        if len(key):
-            key["category"] = "ключевой клиент"
-            rows.append(key[["outlet_id", "sku_id", "category"]])
-    if not rows:
-        return pd.DataFrame(columns=["outlet_id", "sku_id", "category"])
-    return pd.concat(rows, ignore_index=True)
+    for name, pred in models.items():
+        for col, title in SEGMENTS:
+            for key, idx in v.groupby(col).groups.items():
+                rows.append({"модель": name, "срез": title, "значение": str(key),
+                             **metric_row(np.asarray(pred)[v.index.get_indexer(idx)], v.loc[idx, "units_per_month"])})
+    return pd.DataFrame(rows)
 
 
-def run(data_dir: Path, review_dir: Path, submission_dir: Path, selected: str) -> None:
-    pairs, val, test, shipments, capacity_profile, outlets, skus = prepare(data_dir)
-    val_rows = pairs.loc[pairs["split"].eq("val")].reset_index(drop=True)
-    test_rows = pairs.loc[pairs["split"].eq("test")].reset_index(drop=True)
-    y = pd.to_numeric(val["units_per_month"], errors="raise").to_numpy(float)
+def batch_risk_eval(pred, y, pack) -> dict:
+    picked = 2 * pred >= pack
+    fail = picked & (2 * y < pack)
+    return {"прошли бы в план": int(picked.sum()), "из них провал партии": int(fail.sum()),
+            "доля провалов,%": float(100 * fail.sum() / max(picked.sum(), 1))}
 
-    oof = {name: np.zeros(len(val_rows), dtype=float) for name in ("capacity_share", "hurdle", "blend")}
-    oof_risk = np.zeros(len(val_rows), dtype=float)
-    fold_ids = val_rows["fold"].to_numpy(dtype=int)
-    for fold in range(N_FOLDS):
-        hold = fold_ids == fold
-        train = ~hold
-        pred = fit_predict(val_rows.loc[train].reset_index(drop=True), val_rows.loc[hold].reset_index(drop=True), y[train])
-        oof["capacity_share"][hold] = pred["capacity_share"]
-        oof["hurdle"][hold] = pred["hurdle"]
-        oof["blend"][hold] = 0.5 * pred["capacity_share"] + 0.5 * pred["hurdle"]
-        oof_risk[hold] = pred["risk_2m"]
-        print(f"fold={fold} train={int(train.sum())} holdout={int(hold.sum())}", flush=True)
 
-    review_dir.mkdir(parents=True, exist_ok=True)
-    submission_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("capacity_share", "hurdle", "blend"):
-        pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": oof[name]}).to_csv(review_dir / f"oof_{name}.csv", index=False)
+def calibration_table(prob, outcome, name, bins=10) -> pd.DataFrame:
+    edges = np.unique(np.quantile(prob, np.linspace(0, 1, bins + 1)))
+    b = np.clip(np.searchsorted(edges, prob, side="right") - 1, 0, len(edges) - 2)
+    t = pd.DataFrame({"bin": b, "p": prob, "y": outcome}).groupby("bin").agg(
+        n=("y", "size"), predicted=("p", "mean"), observed=("y", "mean")).reset_index()
+    t.insert(0, "показатель", name)
+    return t
 
-    # Selection is explicit so the canonical file can be set from the shared evaluator's output.
-    chosen = selected
-    pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": oof[chosen]}).to_csv(review_dir / "oof.csv", index=False)
-    pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "risk_2m": oof_risk}).to_csv(review_dir / "oof_risk.csv", index=False)
-    misses = val[["outlet_id", "sku_id", "units_per_month"]].merge(
-        pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": oof[chosen]}),
-        on=["outlet_id", "sku_id"], validate="one_to_one",
-    ).merge(outlets[["outlet_id", "type", "is_key_account"]], on="outlet_id", how="left").merge(
-        skus[["sku_id", "name", "group", "min_pack"]], on="sku_id", how="left"
-    )
-    misses["abs_log1p_error"] = np.abs(np.log1p(misses["pred"]) - np.log1p(misses["units_per_month"]))
-    misses.sort_values("abs_log1p_error", ascending=False).head(3).to_csv(review_dir / "top_misses.csv", index=False)
 
-    # Fit on all 2,000 disclosed val outcomes for the 4,000 hidden pairs.
-    final = fit_predict(val_rows, test_rows, y)
-    pred = final[chosen]
-    forecast = pd.DataFrame({"outlet_id": test["outlet_id"], "sku_id": test["sku_id"], "units_per_month": pred})
-    forecast.to_csv(submission_dir / "forecast.csv", index=False)
+def brier(p, y):
+    return float(np.mean((p - y) ** 2))
 
-    test_economics = test_rows[["outlet_id", "sku_id", "rep_id", "type", "format", "group", "capacity", "raw_group_capacity", "expected_group_capacity", "price_kzt", "min_pack", "weight_kg"]].copy()
-    test_economics["pred_capacity_share"] = final["capacity_share"]
-    test_economics["prob_regular"] = final["prob_regular"]
-    test_economics["pred_hurdle"] = final["hurdle"]
-    test_economics["pred_selected"] = pred
-    test_economics["risk_2m"] = final["risk_2m"]
-    test_economics["expected_2m_units"] = 2.0 * pred
-    test_economics["min_pack_gap"] = np.maximum(0.0, test_economics["min_pack"] - test_economics["expected_2m_units"])
-    test_economics["expected_amount_kzt_month"] = pred * test_economics["price_kzt"] * PRICE_REALIZATION
-    test_economics["expected_kg_month"] = pred * test_economics["weight_kg"]
-    test_economics.to_csv(submission_dir / "pair_economics.csv", index=False)
-    test_issues = test[["outlet_id", "sku_id"]].merge(
-        shipments[["doc_id", "date", "outlet_id", "sku_id", "doc_type", "units_raw", "units", "amount_kzt", "qty_suspect", "is_sale"]],
-        on=["outlet_id", "sku_id"], how="inner",
-    )
-    test_issues.to_csv(review_dir / "test_pair_data_issues.csv", index=False)
 
-    # Build the case plan: current assortment plus up to 15 risk-adjusted
-    # placements per rep; all other test candidates are explicitly no-sell.
-    sales = shipments.loc[shipments["is_sale"]].groupby(["outlet_id", "sku_id"], as_index=False).agg(
-        annual_units=("units", "sum"), annual_amount=("amount_kzt", "sum")
-    )
-    sales["units"] = sales["annual_units"] / 12.0
-    sales["amount_kzt"] = sales["annual_amount"] / 12.0
-    current = sales.merge(outlets[["outlet_id", "rep_id"]], on="outlet_id", how="left").merge(
-        skus[["sku_id", "weight_kg"]], on="sku_id", how="left"
-    )
-    current["action"] = "current"
-    current["kg"] = current["units"] * current["weight_kg"]
-    current["reason"] = "уже есть отгрузки в истории"
-    current = current[["rep_id", "outlet_id", "sku_id", "action", "units", "amount_kzt", "kg", "reason"]]
+def ece(p, y, bins=10):
+    t = calibration_table(p, y, "x", bins)
+    return float((t["n"] * (t["predicted"] - t["observed"]).abs()).sum() / t["n"].sum())
 
-    economics = test_economics.copy()
-    economics["risk_adjusted_value"] = (
-        2.0 * economics["expected_amount_kzt_month"]
-        - economics["risk_2m"] * economics["min_pack"] * economics["price_kzt"] * PRICE_REALIZATION
-    )
-    eligible = economics.loc[economics["risk_2m"] < 0.54].sort_values(
-        ["rep_id", "risk_adjusted_value", "pred_selected"], ascending=[True, False, False]
-    )
-    chosen_keys: set[tuple[str, str]] = set()
-    for _rep, group in eligible.groupby("rep_id", sort=True):
-        chosen_keys.update((str(r.outlet_id), str(r.sku_id)) for r in group.head(15).itertuples(index=False))
-    econ_keys = list(zip(economics["outlet_id"].astype(str), economics["sku_id"].astype(str)))
-    economics["action"] = ["new" if k in chosen_keys else "do_not_sell" for k in econ_keys]
-    economics["units"] = economics["pred_selected"]
-    economics["amount_kzt"] = economics["expected_amount_kzt_month"]
-    economics["kg"] = economics["expected_kg_month"]
-    economics["reason"] = np.where(
-        economics["action"].eq("new"),
-        "низкий риск партии и высокая ожидаемая ценность",
-        np.where(economics["risk_2m"] >= 0.54, "высокий риск не продать min_pack за 2 месяца", "не вошла в топ-15 постановок своего ТП"),
-    )
-    new_plan = economics[["rep_id", "outlet_id", "sku_id", "action", "units", "amount_kzt", "kg", "reason"]]
-    pd.concat([current, new_plan], ignore_index=True).to_csv(submission_dir / "plan.csv", index=False)
 
-    # Keep all 3,000 outlets × 5 groups in a corrected monthly capacity table.
-    capacity_columns = ["outlet_id", "type", "format", "group", "area_m2_imp", "checkouts_imp", "raw_group_capacity", "expected_group_capacity", "capacity_scale", "capacity"]
-    capacity_profile[capacity_columns].to_csv(review_dir / "capacity_by_outlet_group.csv", index=False)
-    # Derive one 3–6 band category per outlet/SKU; key accounts get their own class.
-    category_profile = capacity_profile[["outlet_id", "format", "group", "capacity"]].merge(
-        skus[["sku_id", "group"]], on="group", how="inner", validate="many_to_many"
-    )
-    categories = make_category_table(outlets, skus, category_profile)
-    categories.to_csv(submission_dir / "categories.csv", index=False)
+# --------------------------------------------------------------------------- main
+def run(data: Path, out_dir: Path) -> None:
+    t0 = time.time()
+    np.random.seed(SEED)
+    review, sub = out_dir / "review", out_dir / "submission"
+    review.mkdir(parents=True, exist_ok=True)
+    sub.mkdir(parents=True, exist_ok=True)
 
-    # Lightweight audit report; original case CSVs are never rewritten.
-    print(f"cleaned rows={len(shipments):,}; x10 fixes={int(shipments['fix_method'].eq('x10').sum()):,}; duplicates={int(shipments['is_dup'].sum()):,}; suspects={int(shipments['qty_suspect'].sum()):,}")
-    print(f"chosen={chosen}; capacity_share, hurdle, and blend OOF candidates are ready for the shared evaluator")
-    print(f"plan: {int(economics['action'].eq('new').sum())} new placements; max 15 per rep; {int(economics['action'].eq('do_not_sell').sum())} no-sell candidates")
-    print(f"test pairs overlapping raw shipment history: {len(test_issues)}")
-    print(f"wrote {len(val)} OOF rows and {len(test)} forecasts under {review_dir} and {submission_dir}")
+    F = fe.build(data)
+    audit = fe.audit(F["ship"], F["outlets"], F["skus"], data)
+    audit.to_csv(review / "data_audit.csv", index=False, encoding="utf-8")
+    print(audit.to_string(index=False), flush=True)
+
+    val = pd.read_csv(data / "val_pairs.csv", encoding="utf-8-sig", dtype=STR)
+    test = pd.read_csv(data / "test_pairs.csv", encoding="utf-8-sig", dtype=STR)
+    val["fold"] = val["outlet_id"].map(fold_of)
+    assert (val["fold"] == val["outlet_id"].map(common_fold_of)).all()
+    assert val["fold"].value_counts().sort_index().tolist() == [341, 446, 464, 374, 375]
+
+    big_outlets = set(F["ship"].loc[F["ship"]["is_big"], "outlet_id"])
+    v = fe.add_model_columns(fe.pair_frame(F, val))
+    v["new_outlet"] = np.where(v["is_new_outlet"], "новая точка", "работает >3 мес.")
+    v["big_batch"] = np.where(v["outlet_id"].isin(big_outlets), "точка с крупными партиями (is_big)", "без крупных партий")
+    y = v["units_per_month"].to_numpy(float)
+    ly = np.log1p(y)
+    folds = v["fold"].to_numpy()
+    pack = v["min_pack"].to_numpy(float)
+
+    # ---- OOF: outer loop over the 5 shared folds
+    names = ["capacity_share", "hurdle_gbm", "blend", "capacity_share_nocap", "hurdle_gbm_nocap", "blend_nocap"]
+    oof = {n: np.zeros(len(v)) for n in names}
+    oof_p_pos = np.zeros(len(v))
+    oof_risk = np.zeros(len(v))
+    oof_risk_ln = np.zeros(len(v))
+    params, train_fit = [], []
+    for k in range(N_FOLDS):
+        tr, ho = folds != k, folds == k
+        dtr, dho = v[tr].reset_index(drop=True), v[ho].reset_index(drop=True)
+        for suffix, cols in (("", fe.ALL_FEATURES), ("_nocap", fe.BASE_FEATURES)):
+            p, m1, m2 = fit_family(dtr, ly[tr], folds[tr], cols)
+            preds, ppos = predict_family(p, m1, m2, dho)
+            for n, lp in preds.items():
+                oof[n + suffix][ho] = np.expm1(np.clip(lp, 0, None))
+            if suffix == "":
+                oof_p_pos[ho] = ppos
+                sigma = float(np.std(p["inner_resid"]))
+                oof_risk_ln[ho] = lognormal_risk(preds["blend"], pack[ho], sigma)
+                ins, _ = predict_family(p, m1, m2, dtr)
+                train_fit.append({"fold": k, "train_ошибка×": float(np.exp(mae_log(ins["blend"], ly[tr]))),
+                                  "holdout_ошибка×": float(np.exp(mae_log(preds["blend"], ly[ho])))})
+            params.append({"fold": k, "features": "все" if suffix == "" else "без ёмкости/доли",
+                           "lad_alpha": p["alpha"], "gbm_trees": p["trees"], "w_capacity_share": p["w_capacity_share"]})
+        D, rm = fit_risk(dtr, y[tr])
+        oof_risk[ho] = rm.predict_proba(D.transform(dho))
+        print(f"fold {k}: train={int(tr.sum())} holdout={int(ho.sum())} {params[-2]} {time.time() - t0:.0f}s", flush=True)
+
+    oof["starter_clean"] = starter_clean(F, v)
+
+    # ---- comparison (same metric as team/common/evaluate.py)
+    comp = pd.DataFrame([{"модель": n, **metric_row(p, y), **batch_risk_eval(p, y, pack)} for n, p in oof.items()])
+    comp = comp.sort_values("MAE_log1p").reset_index(drop=True)
+    comp.to_csv(review / "model_comparison.csv", index=False, encoding="utf-8")
+    print(comp.round(3).to_string(index=False), flush=True)
+
+    # selection rule fixed in advance: blend unless a single model is better on OOF; the nocap
+    # ablations and the starter are references and are never selected.
+    candidates = ["blend", "capacity_share", "hurdle_gbm"]
+    selected = min(candidates, key=lambda n: float(comp.loc[comp["модель"] == n, "MAE_log1p"].iloc[0]))
+    pred_sel = oof[selected]
+    pd.DataFrame({"outlet_id": v["outlet_id"], "sku_id": v["sku_id"], "fold": v["fold"],
+                  "units_per_month": pred_sel}).to_csv(review / "oof.csv", index=False, encoding="utf-8")
+    for n, p in oof.items():
+        pd.DataFrame({"outlet_id": v["outlet_id"], "sku_id": v["sku_id"], "pred": p}).to_csv(
+            review / f"oof_pred_{n}.csv", index=False, encoding="utf-8")
+
+    seg = segment_table(v, {k: oof[k] for k in ["starter_clean", "capacity_share", "hurdle_gbm", "blend",
+                                                 "blend_nocap"]})
+    seg.to_csv(review / "segments.csv", index=False, encoding="utf-8")
+    pd.DataFrame(params).to_csv(review / "fold_params.csv", index=False)
+    pd.DataFrame(train_fit).to_csv(review / "overfit_check.csv", index=False)
+
+    # ---- calibration of probabilities (OOF)
+    fail = (2 * y < pack).astype(float)
+    cal = pd.concat([calibration_table(oof_risk, fail, "риск партии: логистическая модель"),
+                     calibration_table(oof_risk_ln, fail, "риск партии: из точечного прогноза (лог-норм.)"),
+                     calibration_table(oof_p_pos, (y > 0).astype(float), "P(повторный заказ, y>0)", 5)])
+    cal.to_csv(review / "calibration.csv", index=False, encoding="utf-8")
+    base_rate = np.zeros(len(v))
+    for k in range(N_FOLDS):
+        base_rate[folds == k] = fail[folds != k].mean()
+    prob_summary = pd.DataFrame([
+        {"показатель": "риск партии: логистическая модель", "Brier": brier(oof_risk, fail), "ECE": ece(oof_risk, fail)},
+        {"показатель": "риск партии: из точечного прогноза", "Brier": brier(oof_risk_ln, fail), "ECE": ece(oof_risk_ln, fail)},
+        {"показатель": "риск партии: доля провалов в обучении (константа)", "Brier": brier(base_rate, fail), "ECE": np.nan},
+        {"показатель": "P(y>0)", "Brier": brier(oof_p_pos, (y > 0).astype(float)), "ECE": ece(oof_p_pos, (y > 0).astype(float), 5)},
+    ])
+    prob_summary.to_csv(review / "probability_quality.csv", index=False, encoding="utf-8")
+    print(prob_summary.round(4).to_string(index=False), flush=True)
+    risk_rule = {}
+    for thr in [0.3, 0.4, 0.5, 0.6]:
+        ok = (oof_risk < thr) & (2 * pred_sel >= pack)
+        risk_rule[thr] = {"предложено": int(ok.sum()), "провалов,%": float(100 * fail[ok].mean()) if ok.any() else np.nan}
+    pd.DataFrame(risk_rule).T.rename_axis("порог риска").to_csv(review / "risk_rule.csv", encoding="utf-8")
+
+    # empirical 80% interval in log1p space from OOF residuals, per format (min 30 obs, else global)
+    res = np.log1p(y) - np.log1p(pred_sel)
+    q_glob = np.quantile(res, [0.1, 0.9])
+    q_fmt = {f: np.quantile(res[v["format"] == f], [0.1, 0.9]) if (v["format"] == f).sum() >= 30 else q_glob
+             for f in v["format"].unique()}
+
+    # ---- top misses
+    miss = v[["outlet_id", "sku_id", "type", "format", "group", "min_pack", "units_per_month", "capacity", "m1_hist",
+              "n_sku", "is_new_outlet"]].copy()
+    miss["pred"] = pred_sel
+    miss = miss.merge(F["skus"][["sku_id", "name"]], on="sku_id")
+    miss["abs_log_err"] = np.abs(np.log1p(miss["pred"]) - np.log1p(miss["units_per_month"]))
+    miss.sort_values("abs_log_err", ascending=False).head(10).to_csv(review / "top_misses.csv", index=False, encoding="utf-8")
+
+    # ---- final fit on all 2,000 answers (tuning by CV over the 5 folds), predict all pairs
+    p_all, m1, m2 = fit_family(v, ly, folds, fe.ALL_FEATURES)
+    D_r, risk_m = fit_risk(v, y)
+    sigma_all = float(np.std(p_all["inner_resid"]))
+    params.append({"fold": "final", "features": "все", "lad_alpha": p_all["alpha"], "gbm_trees": p_all["trees"],
+                   "w_capacity_share": p_all["w_capacity_share"]})
+    pd.DataFrame(params).to_csv(review / "fold_params.csv", index=False)
+    o = F["outlets"]
+    allp = o[["outlet_id"]].merge(F["skus"][["sku_id"]], how="cross")
+    A = fe.add_model_columns(fe.pair_frame(F, allp))
+    preds, ppos = predict_family(p_all, m1, m2, A)
+    A["pred"] = np.expm1(np.clip(preds[selected], 0, None))
+    A["pred_capacity_share"] = np.expm1(np.clip(preds["capacity_share"], 0, None))
+    A["pred_hurdle_gbm"] = np.expm1(np.clip(preds["hurdle_gbm"], 0, None))
+    A["p_repeat"] = ppos
+    A["risk_min_pack"] = risk_m.predict_proba(D_r.transform(A))
+    A["risk_lognormal"] = lognormal_risk(np.log1p(A["pred"].to_numpy()), A["min_pack"].to_numpy(float), sigma_all)
+    lo = A["format"].map(lambda f: q_fmt.get(f, q_glob)[0])
+    hi = A["format"].map(lambda f: q_fmt.get(f, q_glob)[1])
+    A["low_80"] = np.expm1(np.clip(np.log1p(A["pred"]) + lo, 0, None))
+    A["high_80"] = np.expm1(np.log1p(A["pred"]) + hi)
+
+    # forecast for the 4,000 test pairs
+    T = test.merge(A, on=["outlet_id", "sku_id"], how="left")
+    assert len(T) == 4000 and T["pred"].notna().all()
+    T[["outlet_id", "sku_id"]].assign(units_per_month=T["pred"]).to_csv(sub / "forecast.csv", index=False, encoding="utf-8")
+
+    # categories for all 120,000 pairs: per SKU, quintiles of predicted demand among non-chain outlets; chains = KA
+    A["category"] = ""
+    for sku, idx in A[A["format"] != "сеть (KA)"].groupby("sku_id").groups.items():
+        r = A.loc[idx, "pred"].rank(method="first")
+        A.loc[idx, "category"] = sku + "_C" + (pd.qcut(r, 5, labels=False) + 1).astype(int).astype(str)
+    ka = A["format"] == "сеть (KA)"
+    A.loc[ka, "category"] = A.loc[ka, "sku_id"] + "_KA"
+    A[["outlet_id", "sku_id", "category"]].to_csv(sub / "categories.csv", index=False, encoding="utf-8")
+
+    # ---- plan
+    pair = F["pair"]
+    hist_pairs = set(zip(F["ship"]["outlet_id"], F["ship"]["sku_id"]))  # any document, incl. 0-unit rows
+    val_pairs = set(zip(val["outlet_id"], val["sku_id"]))
+    cur = pair.merge(o[["outlet_id", "rep_id"]], on="outlet_id").merge(F["skus"][["sku_id", "price_kzt", "weight_kg", "min_pack"]], on="sku_id")
+    cur["units"] = cur["rate_pair"]
+    cur["amount_kzt"] = cur["amount"] / cur["units"].where(cur["units"] > 0) * cur["rate_pair"]
+    cur["amount_kzt"] = cur["units"] * cur["price_kzt"] * PRICE_REALIZATION
+    cur["kg"] = cur["units"] * cur["weight_kg"]
+    cur["action"] = "current"
+    cur["reason"] = ("отгружается: " + cur["n_ship"].astype(str) + " отгрузок, ~" + cur["units"].round(1).astype(str)
+                     + " шт./мес. (поставки, не продажи с полки)")
+
+    E = T.merge(o[["outlet_id", "rep_id"]].rename(columns={"rep_id": "rep"}), on="outlet_id")
+    E["expected_2m"] = 2 * E["pred"]
+    E["min_pack_gap"] = np.maximum(0, E["min_pack"] - E["expected_2m"])
+    E["amount_kzt"] = E["pred"] * E["price_kzt"] * PRICE_REALIZATION
+    E["kg"] = E["pred"] * E["weight_kg"]
+    E["value_score"] = E["amount_kzt"] * (1 - E["risk_min_pack"])
+    in_hist = np.array([(a, b) in hist_pairs for a, b in zip(E["outlet_id"], E["sku_id"])])
+    in_val = np.array([(a, b) in val_pairs for a, b in zip(E["outlet_id"], E["sku_id"])])
+    reason = np.select(
+        [in_val, in_hist, E["min_pack_gap"] > 0, E["risk_min_pack"] >= 0.5],
+        ["пара из val — не предлагается", "в истории есть документ по паре (0 шт.) — не новая постановка",
+         "за 2 мес. не наберёт min_pack: не хватает ~" + E["min_pack_gap"].round(1).astype(str) + " шт.",
+         "риск не продать min_pack ≥ 50% (обученная вероятность)"], default="")
+    E["eligible"] = reason == ""
+    E = E.sort_values(["rep", "value_score"], ascending=[True, False])
+    E["rank_in_rep"] = E[E["eligible"]].groupby("rep").cumcount() + 1
+    is_new = E["eligible"] & (E["rank_in_rep"] <= MAX_NEW_PER_REP)
+    E["action"] = np.where(is_new, "new", "do_not_sell")
+    E["reason"] = np.where(is_new, "топ-" + E["rank_in_rep"].fillna(0).astype(int).astype(str) + " ТП по выручке × (1 − риск)",
+                           np.where(reason != "", reason, "проходит по риску, но вне топ-15 ТП (резерв)"))
+    E = E.rename(columns={"rep": "rep_id_plan"})
+    newp = E.assign(rep_id=E["rep_id_plan"], units=E["pred"])
+    cols = ["rep_id", "outlet_id", "sku_id", "action", "units", "amount_kzt", "kg", "reason"]
+    plan = pd.concat([cur[cols], newp[cols]], ignore_index=True)
+    plan["units"] = plan["units"].round(2)
+    plan["amount_kzt"] = plan["amount_kzt"].round(0)
+    plan["kg"] = plan["kg"].round(2)
+    plan.to_csv(sub / "plan.csv", index=False, encoding="utf-8")
+    assert plan[plan["action"] == "new"].groupby("rep_id").size().max() <= MAX_NEW_PER_REP
+
+    risk_cols = ["outlet_id", "sku_id", "rep_id_plan", "type", "format", "group", "price_kzt", "min_pack", "capacity",
+                 "per_sku_capacity", "hist_share_norm", "pred", "pred_capacity_share", "pred_hurdle_gbm", "low_80",
+                 "high_80", "expected_2m", "min_pack_gap", "p_repeat", "risk_min_pack", "risk_lognormal",
+                 "amount_kzt", "kg", "action", "reason"]
+    E[risk_cols].rename(columns={"rep_id_plan": "rep_id"}).to_csv(sub / "pair_risk.csv", index=False, encoding="utf-8")
+    F["grid"][["outlet_id", "format", "group", "area_m2_imp", "checkouts_imp", "is_new_outlet", "active_months",
+               "n_sku", "raw_cap", "fmt_group_med", "strength_group", "size_index", "expected_cap", "capacity",
+               "per_sku_capacity"]].round(4).to_csv(sub / "capacity.csv", index=False, encoding="utf-8")
+
+    # coverage of the interval on OOF (in-sample for the residual quantiles: indicative only)
+    cover = float(np.mean((np.log1p(y) >= np.log1p(pred_sel) + v["format"].map(lambda f: q_fmt[f][0])) &
+                          (np.log1p(y) <= np.log1p(pred_sel) + v["format"].map(lambda f: q_fmt[f][1]))))
+    info = {"seed": SEED, "python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
+            "platform": platform.platform(), "runtime_sec": round(time.time() - t0, 1), "selected": selected,
+            "final_params": {k: p_all[k] for k in ["alpha", "trees", "w_capacity_share"]},
+            "sigma_log_resid": sigma_all, "oof_interval80_coverage": cover,
+            "plan_counts": plan["action"].value_counts().to_dict(),
+            "new_per_rep_max": int(plan[plan["action"] == "new"].groupby("rep_id").size().max()),
+            "reps_with_new": int(plan[plan["action"] == "new"]["rep_id"].nunique())}
+    (review / "run_info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
+    print(json.dumps(info, ensure_ascii=False, default=float))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, required=True)
-    parser.add_argument("--review", type=Path, default=ROOT / "team" / "a" / "review")
-    parser.add_argument("--submission", type=Path, default=ROOT / "team" / "a" / "submission")
-    parser.add_argument("--selected", choices=("capacity_share", "hurdle", "blend"), default="hurdle", help="model selected after reviewing team/common/evaluate.py results")
-    args = parser.parse_args()
-    run(args.data, args.review, args.submission, args.selected)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", type=Path, default=ROOT / "data")
+    ap.add_argument("--out", type=Path, default=HERE)
+    a = ap.parse_args()
+    pd.set_option("display.width", 220)
+    run(a.data, a.out)
 
 
 if __name__ == "__main__":
