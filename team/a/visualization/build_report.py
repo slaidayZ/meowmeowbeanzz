@@ -40,7 +40,7 @@ MODEL_LABELS = {
 # Every model tried by Team A: OOF file in review/ -> (label, where it comes from, what it is).
 # Missing files are skipped, so the page always shows what is actually on disk.
 TRIED = [
-    ("oof_pred_blend.csv", "Смесь 1+2 (выбрана)", "solution.py", "LAD ёмкость×доля + hurdle-бустинг + факторизация; вес смеси подобран внутри 4 частей"),
+    ("oof_pred_blend.csv", "Смесь 1+2 (текущая)", "solution.py", "LAD ёмкость×доля + hurdle-бустинг + факторизация; вес смеси подобран внутри 4 частей"),
     ("oof_pred_capacity_share.csv", "Модель 1: ёмкость × доля", "solution.py", "медианная регрессия в log1p на ёмкость группы, долю SKU, силу точки, факторизацию"),
     ("oof_pred_hurdle_gbm.csv", "Модель 2: P(заказ) × объём", "solution.py", "логистическая P(y>0) × L1-бустинг объёма; медиана смеси"),
     ("oof_pred_blend_nomf.csv", "Смесь без факторизации", "solution.py (абляция)", "та же смесь без признака факторизации = прежняя версия"),
@@ -119,11 +119,80 @@ def records(df: pd.DataFrame, digits: int = 3) -> dict:
     return {"cols": list(df.columns), "rows": df.to_numpy().tolist()}
 
 
+
+SHORTLIST = [
+    ("blend", "Смесь 1+2 (текущая)", "средняя", "рекомендация Claude",
+     ["лучшая или почти лучшая ошибка× (1,644) и самая ровная по частям (худшая часть 1,662)",
+      "весь подбор параметров вложен в 4 обучающие части — утечки нет",
+      "бустинг (вес 0,1) страхует нелинейные случаи формулы ёмкость × доля",
+      "только numpy/pandas, ~7 мин, воспроизводимо побайтно; план, риск и отчёт уже на ней"],
+     ["две модели, а бустинг почти ничего не добавляет",
+      "систематически занижает (прогноз/факт 0,78), сильнее всего в кормах для животных (~в 2 раза)"]),
+    ("capacity_share", "Ёмкость × доля отдельно", "низкая", "альтернатива",
+     ["та же точность (1,6446), лучше смеси в 3 из 5 частей, та же оценка S3",
+      "одна линейная L1-модель: каждое число объяснимо жюри",
+      "меньше риск переобучения, проще запуск"],
+     ["нет страховки бустингом, худшая часть чуть хуже (1,666)",
+      "переход требует перестроить план и отчёт перед сдачей"]),
+    ("blend_fm_hist", "Смесь + FM по истории", "высокая", "не сейчас",
+     ["меньше всего провалов партии (19,4%)", "самая высокая оценка S3 (+2%)"],
+     ["лучше смеси только в 2 из 5 частей, худшая часть хуже (1,671) — выигрыш может быть шумом",
+      "+150 строк ручной FM, параметры зафиксированы без подбора — хрупко"]),
+    ("blend_hier", "Смесь + иерархическая поправка", "средняя", "нет",
+     ["без ухудшения ошибки, чуть лучше в сетях"], ["выигрыша нет: лучше в 2 из 5 частей, провалов больше"]),
+    ("blend_fm_sel_knn", "Смесь + FM с флагом + KNN", "очень высокая", "нет",
+     ["лучше смеси в 3 из 5 частей, оценка S3 +0,8%"],
+     ["три надстройки ради разницы в пределах шума", "вложенный OOF для FM — долго и трудно объяснить"]),
+    ("blend_lgbm", "Смесь + LightGBM", "высокая", "нет",
+     ["на уровне смеси, провалов чуть меньше"],
+     ["лучше в 2 из 5 частей", "внешняя библиотека: нужно фиксировать seed, deterministic, num_threads"]),
+    ("blend_nomf", "Смесь v1 (без факторизации)", "средняя", "ориентир",
+     ["проще: без факторизации"], ["хуже во всех 5 частях (1,691), провалов 22,8%"]),
+]
+
+
+def shortlist(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame, list]:
+    v = pd.read_csv(data / "val_pairs.csv", dtype=STR).merge(
+        pd.read_csv(review / "oof.csv", dtype=STR)[["outlet_id", "sku_id", "fold"]]).merge(
+        pd.read_csv(data / "skus.csv", dtype=STR)[["sku_id", "min_pack", "price_kzt", "group"]])
+    for c in ("units_per_month", "min_pack", "price_kzt"):
+        v[c] = pd.to_numeric(v[c])
+    y = v["units_per_month"].to_numpy(float)
+    ok = 2 * y >= v["min_pack"].to_numpy()
+    s3 = np.where(ok, y * v["price_kzt"], -v["min_pack"] * v["price_kzt"])
+    preds = {}
+    for f, *_ in SHORTLIST:
+        path = review / f"oof_pred_{f}.csv"
+        if path.exists():
+            preds[f] = v[["outlet_id", "sku_id"]].merge(pd.read_csv(path, dtype=STR), how="left")["pred"].astype(float).to_numpy()
+    eb = pd.Series(np.abs(np.log1p(preds["blend"]) - np.log1p(y))).groupby(v["fold"]).mean()
+    rows, folds, cards = [], [], []
+    for f, label, cx, verdict, pros, cons in SHORTLIST:
+        if f not in preds:
+            continue
+        pr = preds[f]
+        e = pd.Series(np.abs(np.log1p(pr) - np.log1p(y)))
+        ef = e.groupby(v["fold"]).mean()
+        eg = e.groupby(v["group"]).mean()
+        pick = 2 * pr >= v["min_pack"].to_numpy()
+        rows.append({"модель": label, "вывод": verdict, "сложность": cx, "ошибка×": float(np.exp(e.mean())),
+                     "лучше Смеси 1+2, частей из 5": "—" if f == "blend" else int((ef < eb).sum()),
+                     "худшая часть ×": float(np.exp(ef.max())), "разброс частей ×": float(np.exp(ef.max() - ef.min())),
+                     "прогноз/факт": float(pr.sum() / y.sum()), "WAPE,%": float(100 * np.abs(pr - y).sum() / y.sum()),
+                     "взяли бы (2×прогноз ≥ min_pack)": int(pick.sum()), "провалы партии,%": float(100 * (~ok[pick]).mean()),
+                     "оценка S3, млн ₸": float(s3[pick].sum() / 1e6),
+                     "худшая группа": f"{eg.idxmax()} ({np.exp(eg.max()):.3f}×)".replace(".", ",")})
+        folds.append({"модель": label, **{f"часть {k}": float(np.exp(ef[k])) for k in sorted(ef.index)}})
+        cards.append({"label": label, "verdict": verdict, "pros": pros, "cons": cons})
+    return pd.DataFrame(rows), pd.DataFrame(folds), cards
+
+
 def build(data: Path, review: Path, sub: Path, out: Path) -> None:
     skus = pd.read_csv(data / "skus.csv", dtype=STR)
     outlets = pd.read_csv(data / "outlets.csv", dtype=STR)
     reps = pd.read_csv(data / "reps.csv", dtype=STR)
     comp, seg = tried_models(data, review)
+    short, short_folds, short_cards = shortlist(data, review)
     cal = pd.read_csv(review / "calibration.csv")
     probq = pd.read_csv(review / "probability_quality.csv")
     misses = pd.read_csv(review / "top_misses.csv", dtype=STR)
@@ -158,6 +227,7 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
         "info": info,
         "audit": records(audit),
         "models": records(comp),
+        "short": records(short), "shortFolds": records(short_folds), "shortCards": short_cards,
         "segments": records(seg),
         "calibration": records(cal),
         "probq": records(probq, 4),
@@ -203,6 +273,7 @@ input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 <div class="card"><h2>Test-пары ТП: new (до 15), do_not_sell (не наберёт партию) и резерв вне плана</h2><div id="repRisk"></div></div>
 <div class="card"><h2>Текущие позиции ТП (current) и товары без движения (do_not_sell)</h2><div id="repCur"></div></div></section>
 <section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Все проверенные модели (OOF, 2 000 val-пар)</h2><p class="muted">Каждая модель, которую пробовала команда А: основной запуск, абляции и эксперименты. Метрики посчитаны функциями общего team/common/evaluate.py по её OOF-файлу. Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div></section>
+<section id="choice"><div class="card"><h2>Выбор модели: финальные кандидаты (решение команды ещё не принято)</h2><p class="muted">OOF на 2 000 val-пар, 5 общих частей по точкам. Оценка S3 — грубая проверка бизнес-правила на val: пара берётся, если 2×прогноз ≥ min_pack; если факт за 2 мес. ≥ min_pack — +выручка за месяц, иначе −стоимость min_pack. Разница между верхними моделями &lt; 0,2% по ошибке — в пределах шума, поэтому решают устойчивость по частям и простота.</p><div id="choiceBars"></div><div id="choiceTab"></div></div><div class="card"><h2>Ошибка× по частям</h2><p class="muted">Меньше — лучше. Модель, которая выигрывает только в части частей, не даёт устойчивого улучшения.</p><div id="choiceFolds"></div></div><div class="card"><h2>Плюсы и минусы</h2><div id="choiceCards" class="grid2"></div></div></section>
 <section id="segments"><div class="card"><h2>Ошибка и смещение по сегментам</h2><p class="muted">прогноз/факт &gt;1 — завышение, &lt;1 — занижение. MAE_log1p — среднее |log1p(прогноз) − log1p(факт)|, ошибка× = exp(MAE_log1p).</p><div class="tools"><label>Модель <select id="segModel"></select></label><label>Срез <select id="segCut"></select></label></div><p class="muted">Длина полосы — MAE log1p сегмента (меньше — лучше). Цвет: красный — завышение (прогноз/факт &gt; 1,25), жёлтый — занижение (&lt; 0,8).</p><div id="segBars"></div><div id="segTab"></div></div></section>
 <section id="risk"><div class="card"><h2>Все 4 000 test-пар: прогноз, интервал, риск партии</h2><p class="muted"><b>risk_min_pack</b> — обученная (логистическая) вероятность, что за 2 месяца отгрузки не наберут min_pack; её калибровка проверена вне обучения. <b>Уверенность</b> — порог этой вероятности (&lt;0,3 высокая, &lt;0,5 средняя). low_80/high_80 — эмпирический 80% диапазон по OOF-ошибкам формата.</p><div id="riskTab"></div></div></section>
 <section id="calib"><div class="grid2"><div class="card"><h2>Качество вероятностей</h2><div id="probq"></div></div><div class="card"><h2>Калибровка (OOF)</h2><div class="tools"><select id="calSel"></select></div><div id="calBars"></div><div id="calTab"></div></div></div></section>
@@ -211,7 +282,7 @@ input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 </main>
 <script>
 const D=__DATA__;
-const tabs=[["rep","План ТП"],["models","Модели"],["segments","Сегменты"],["risk","Прогноз и риск"],["calib","Калибровка"],["capacity","Ёмкость"],["data","Данные"]];
+const tabs=[["rep","План ТП"],["models","Модели"],["choice","Выбор модели"],["segments","Сегменты"],["risk","Прогноз и риск"],["calib","Калибровка"],["capacity","Ёмкость"],["data","Данные"]];
 const nav=document.getElementById("nav");
 tabs.forEach(([id,t],i)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));document.querySelectorAll("section").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById(id).classList.add("on")};nav.appendChild(b);if(i==0)b.click()});
 const fmt=v=>v===null?"":typeof v==="number"?(Math.abs(v)>=1000?v.toLocaleString("ru-RU",{maximumFractionDigits:0}):v.toLocaleString("ru-RU",{maximumFractionDigits:3})):String(v);
@@ -229,16 +300,16 @@ function bars(el,items,max,f=fmt){el=document.getElementById(el);el.innerHTML=it
 const col=(T,n)=>T.cols.indexOf(n);
 // models
 const M=D.models,iN=col(M,"модель"),iE=col(M,"ошибка×"),iF=col(M,"доля провалов,%");
-const best=M.rows.find(r=>r[iN].includes("выбрана"))||M.rows[0],starter=M.rows.find(r=>r[iN].startsWith("Стартер"));
+const best=M.rows.find(r=>r[iN].includes("текущая"))||M.rows[0],starter=M.rows.find(r=>r[iN].startsWith("Стартер"));
 document.getElementById("kpis").innerHTML=[["Выбранная модель",best[iN]],["Ошибка× выбранной",fmt(best[iE])],["Проверено моделей",M.rows.length],["Ошибка× стартера",fmt(starter[iE])],["Провалы партии выбранной, %",fmt(best[iF])],["Провалы партии стартера, %",fmt(starter[iF])],["Время запуска, с",D.info.runtime_sec]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
-bars("modelBars",M.rows.map(r=>[r[iN],r[iE],r[iN].startsWith("Стартер")?"#999":r[iN].includes("выбрана")?"var(--good)":r[iN].includes("без")?"#b9a36a":"var(--acc)"]),Math.max(...M.rows.map(r=>r[iE])));
+bars("modelBars",M.rows.map(r=>[r[iN],r[iE],r[iN].startsWith("Стартер")?"#999":r[iN].includes("текущая")?"var(--good)":r[iN].includes("без")?"#b9a36a":"var(--acc)"]),Math.max(...M.rows.map(r=>r[iE])));
 table("modelTab",M);
 // segments
 const S=D.segments,sm=document.getElementById("segModel"),sc=document.getElementById("segCut");
 [...new Set(S.rows.map(r=>r[0]))].forEach(m=>sm.add(new Option(m,m)));[...new Set(S.rows.map(r=>r[1]))].forEach(m=>sc.add(new Option(m,m)));
 const segT=table("segTab",S);function segDraw(){const r=S.rows.filter(x=>x[0]===sm.value&&x[1]===sc.value);const ie=col(S,"ошибка×"),im=col(S,"MAE_log1p"),ib=col(S,"прогноз/факт"),inn=col(S,"n");
  bars("segBars",r.map(x=>[`${x[2]} (n=${x[inn]}) · ошибка× ${fmt(x[ie])} · прогноз/факт ${fmt(x[ib])}`,x[im],x[ib]>1.25?"var(--bad)":x[ib]<0.8?"var(--mid)":"var(--acc)"]),Math.max(...r.map(x=>x[im])),v=>"MAE "+fmt(v));segT.set(S.rows.filter(x=>x[1]===sc.value))}
-sm.value="Смесь 1+2 (выбрана)";sm.onchange=segDraw;sc.onchange=segDraw;segDraw();
+sm.value="Смесь 1+2 (текущая)";sm.onchange=segDraw;sc.onchange=segDraw;segDraw();
 // risk
 table("riskTab",D.risk,{colFilter:true,limit:400});
 // calibration
@@ -246,7 +317,9 @@ table("probq",D.probq);const C=D.calibration,cs=document.getElementById("calSel"
 const calT=table("calTab",C);function calDraw(){const r=C.rows.filter(x=>x[0]===cs.value);const ip=col(C,"predicted"),io=col(C,"observed"),inn=col(C,"n");
  document.getElementById("calBars").innerHTML=r.map(x=>`<div class="bar"><div class="lab">прогноз ${fmt(x[ip])} · n=${x[inn]}</div><div class="track"><div class="fill" style="width:${100*x[io]}%"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${100*x[ip]}%;width:2px;background:var(--bad)"></div></div><div class="val">факт ${fmt(x[io])}</div></div>`).join("")+'<p class="muted">Синяя полоса — наблюдаемая доля, красная черта — предсказанная вероятность. Совпадение = хорошая калибровка.</p>';calT.set(r)}
 cs.onchange=calDraw;calDraw();
-table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("nomoveTab",D.nomove);table("missTab",D.misses);
+table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("choiceTab",D.short);table("choiceFolds",D.shortFolds);{const C=D.short,ie=col(C,"оценка S3, млн ₸"),il=col(C,"модель");bars("choiceBars",C.rows.map(x=>[x[il]+" · ошибка× "+fmt(x[col(C,"ошибка×")])+" · провалы "+x[col(C,"провалы партии,%")].toFixed(1).replace(".",",")+"%",x[ie],x[col(C,"вывод")]==="рекомендация Claude"?"var(--good)":"var(--acc)"]),Math.max(...C.rows.map(x=>x[ie])),v=>"S3 "+fmt(v))}
+document.getElementById("choiceCards").innerHTML=D.shortCards.map(c=>`<div class="card"><h2>${c.label} <span class="muted">— ${c.verdict}</span></h2><b>Плюсы</b><ul>${c.pros.map(x=>`<li>${x}</li>`).join("")}</ul><b>Минусы</b><ul>${c.cons.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");
+table("nomoveTab",D.nomove);table("missTab",D.misses);
 document.getElementById("info").textContent=JSON.stringify(D.info,null,1);
 // rep view
 const rs=document.getElementById("repSel");D.reps.forEach(r=>rs.add(new Option(`${r.id} · ${r.name} (${r.sv})`,r.id)));
