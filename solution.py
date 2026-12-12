@@ -441,6 +441,18 @@ def run(data_dir: Path, output_dir: Path, max_new_per_rep: int = 15, folds: int 
     oof_prediction, oof_baseline, alpha, neighbor_count, temperature = cross_validate_knn(
         val_pairs, y, outlet_features, skus, priors, distance, outlet_index, folds
     )
+    # Empirical uncertainty bands use absolute log errors from the same
+    # outlet-separated out-of-fold predictions used for model selection.
+    val_scored = val_pairs[["outlet_id", "sku_id"]].copy()
+    val_scored["actual"] = y
+    val_scored["oof_prediction"] = oof_prediction
+    val_scored = val_scored.merge(outlets[["outlet_id", "type"]], on="outlet_id", how="left")
+    val_scored["abs_log_error"] = np.abs(np.log1p(val_scored["actual"]) - np.log1p(val_scored["oof_prediction"]))
+    global_q80 = float(val_scored["abs_log_error"].quantile(0.80))
+    type_calibration = {}
+    for outlet_type, group in val_scored.groupby("type", dropna=False, sort=True):
+        if len(group) >= 25:
+            type_calibration[str(outlet_type)] = (float(group["abs_log_error"].quantile(0.80)), int(len(group)))
     starter_prediction = starter_baseline(val_pairs, outlets, skus, pair_summary)
     report = make_validation_report(val_pairs, y, oof_prediction, starter_prediction, outlets, skus)
 
@@ -468,12 +480,35 @@ def run(data_dir: Path, output_dir: Path, max_new_per_rep: int = 15, folds: int 
     test_prediction = np.maximum(0.0, np.expm1(alpha * test_knn_log + (1.0 - alpha) * test_fallback_log))
 
     categories = create_categories(all_pairs, all_prediction, outlet_features)
+    pair_forecasts = all_pairs.copy()
+    pair_forecasts["units_per_month"] = all_prediction
+    pair_forecasts = pair_forecasts.merge(outlets[["outlet_id", "type", "rep_id"]], on="outlet_id", how="left")
+    pair_forecasts = pair_forecasts.merge(skus[["sku_id", "group"]], on="sku_id", how="left")
+    pair_forecasts["calibration_log_error_p80"] = pair_forecasts["type"].map(
+        lambda value: type_calibration.get(str(value), (global_q80, int(len(val_scored))))[0]
+    )
+    pair_forecasts["calibration_n"] = pair_forecasts["type"].map(
+        lambda value: type_calibration.get(str(value), (global_q80, int(len(val_scored))))[1]
+    )
+    pair_forecasts["calibration_scope"] = pair_forecasts["type"].map(
+        lambda value: "тип точки" if str(value) in type_calibration else "все проверочные пары"
+    )
+    log_center = np.log1p(np.maximum(0.0, pair_forecasts["units_per_month"].to_numpy(dtype=float)))
+    band = pair_forecasts["calibration_log_error_p80"].to_numpy(dtype=float)
+    pair_forecasts["lower_80"] = np.maximum(0.0, np.expm1(log_center - band))
+    pair_forecasts["upper_80"] = np.maximum(0.0, np.expm1(log_center + band))
+    pair_forecasts["units_per_month"] = pair_forecasts["units_per_month"].round(2)
+    pair_forecasts[["lower_80", "upper_80", "calibration_log_error_p80"]] = pair_forecasts[["lower_80", "upper_80", "calibration_log_error_p80"]].round(2)
+    pair_forecasts = pair_forecasts.merge(categories, on=["outlet_id", "sku_id"], how="left")
     forecast = data["test_pairs"][["outlet_id", "sku_id"]].copy()
     forecast["units_per_month"] = np.round(test_prediction, 2)
     plan = make_plan(all_pairs, all_prediction, pair_summary, outlets, skus, val_pairs, max_new_per_rep)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     categories.to_csv(output_dir / "categories.csv", index=False, encoding="utf-8")
+    pair_forecasts[["outlet_id", "sku_id", "rep_id", "type", "group", "category", "units_per_month", "lower_80", "upper_80", "calibration_n", "calibration_scope", "calibration_log_error_p80"]].to_csv(
+        output_dir / "pair_forecasts.csv", index=False, encoding="utf-8"
+    )
     forecast.to_csv(output_dir / "forecast.csv", index=False, encoding="utf-8")
     plan.to_csv(output_dir / "plan.csv", index=False, encoding="utf-8")
     report.to_csv(output_dir / "validation_report.csv", index=False, encoding="utf-8")
@@ -585,8 +620,9 @@ def write_method(
 6. **Перекос и новые точки.** Обучающие метки `val_pairs` разделены по `outlet_id`; признаки сходства — тип/район/местность, размер и профиль остальных SKU. Для отсутствующего товара его собственный профиль не переносится.
 7. **`do_not_sell`.** Пара блокируется, если прогноз за два месяца ниже `min_pack`; уже размещённая позиция попадает в список после 10 недель без отгрузки или при нулевом нетто-объёме.
 8. **Ограничения.** В данных нет продаж с полки и остатков, поэтому отгрузка — лишь приближение спроса. У сетей мало размеченных примеров; крупные значения и короткая история отдельных SKU повышают ошибку.
-9. **Сравнение.** База из стартового ноутбука и срезы ошибок сохранены в `validation_report.csv`; параметры KNN выбраны по out-of-fold логарифмической ошибке.
-10. **Ежемесячное использование.** Обновить CSV и выполнить команду из README. Скрипт пересчитает прогноз, категории и план с текущими, невыгодными и максимум 15 новыми постановками на ТП.
+9. **Диапазон разброса.** `pair_forecasts.csv` содержит прогноз для всех 120 000 пар и ориентировочный диапазон по 80-му перцентилю абсолютной лог-ошибки out-of-fold; для сегментов типа с менее чем 25 примерами используется общий срез. Это эмпирический ориентир, не гарантия. Суммы диапазонов по точке, SKU и ТП не являются калиброванными интервалами агрегатов.
+10. **Сравнение.** База из стартового ноутбука и срезы ошибок сохранены в `validation_report.csv`; параметры KNN выбраны по out-of-fold логарифмической ошибке.
+11. **Ежемесячное использование.** Обновить CSV и выполнить команду из README. Скрипт пересчитает прогнозы для всех пар, категории и план с текущими, невыгодными и максимум 15 новыми постановками на ТП.
 """
     path.write_text(text, encoding="utf-8")
 
