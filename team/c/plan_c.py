@@ -15,6 +15,7 @@ import pandas as pd
 
 HIST_END = pd.Timestamp("2026-11-29")
 MAX_NEW = 15
+MAX_KA_NEW = 5  # не больше 5 сетей среди new на ТП: прогноз сетей самый завышенный, а ассортимент сети решает центр
 DNS_B_PER_REP = 10
 P_FAIL_DNS = 0.7
 DISC_DEFAULT = 0.965
@@ -217,7 +218,10 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     pools = pools_by_group(resid, vg, TRIM)
     c["ey"], c["pf"], c["ev"] = value_stats(c["m"].to_numpy(), c["group"].to_numpy(), c["pack"].to_numpy(),
                                             (c["price"] * c["disc"]).to_numpy(), pools)
-    new = c[c["ev"] > 0].sort_values("ev", ascending=False).groupby("rep_id").head(MAX_NEW).copy()
+    c["is_ka"] = c["outlet_id"].map(o["is_key_account"]).fillna(0).astype(int) == 1
+    pos = c[c["ev"] > 0].sort_values("ev", ascending=False)
+    pos = pos[~pos["is_ka"] | (pos.groupby(["rep_id", "is_ka"]).cumcount() < MAX_KA_NEW)]
+    new = pos.groupby("rep_id").head(MAX_NEW).copy()
     new["action"] = "new"
     new["units"] = new["ey"]
     typ = o["type"].to_dict(); loc = o["locality"].to_dict()
@@ -247,6 +251,7 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     # проверки правил new
     nw = plan[plan["action"] == "new"]
     assert nw.groupby("rep_id").size().max() <= MAX_NEW
+    assert (nw["outlet_id"].map(o["is_key_account"]) == 1).groupby(nw["rep_id"]).sum().max() <= MAX_KA_NEW
     assert (nw["outlet_id"].map(o["rep_id"]) == nw["rep_id"]).all()
     nwi = pd.MultiIndex.from_frame(nw[["outlet_id", "sku_id"]])
     assert not nwi.isin(shipped).any() and not nwi.isin(vidx).any()
