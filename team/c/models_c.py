@@ -225,3 +225,48 @@ def pair_features(keys: pd.DataFrame, out: pd.DataFrame, skus: pd.DataFrame, pai
     F = F.fillna(F.median(numeric_only=True))
     F.index = pd.MultiIndex.from_frame(p)
     return F
+
+
+# ---------------------------------------------------------------- корма: какие корма точка уже берёт
+FEED_ANIMAL = {"S34": "cat", "S35": "cat", "S38": "cat", "S39": "cat", "S40": "cat", "S36": "dog", "S37": "dog"}
+FEED_FORM = {"S34": "wet", "S36": "wet", "S39": "wet", "S35": "dry", "S37": "dry", "S38": "other", "S40": "other"}
+PREMIUM = {"S14", "S18", "S39"}
+
+
+def feed_features(keys: pd.DataFrame, out: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
+    """Для пар с кормом: темп кормов того же животного / той же формы у точки, остаток ближайшего
+    корма (то же животное и форма > то же животное > любой корм), доля кормов; для премиум-товаров —
+    склонность точки к премиуму (средний остаток по стоящим премиум-позициям). Прочим парам — 0."""
+    add = Additive(lam_b=3).fit(keys, out)
+    k = keys.assign(res=add.resid)
+    k = k[k["sku_id"].isin(FEED_ANIMAL)].assign(animal=lambda d: d["sku_id"].map(FEED_ANIMAL),
+                                                 form=lambda d: d["sku_id"].map(FEED_FORM))
+    p = pairs[["outlet_id", "sku_id"]].reset_index(drop=True)
+    is_feed = p["sku_id"].isin(FEED_ANIMAL).to_numpy()
+    an, fo = p["sku_id"].map(FEED_ANIMAL), p["sku_id"].map(FEED_FORM)
+    A = k.groupby(["outlet_id", "animal"]).agg(lq=("q", "sum"), n=("q", "size"), r=("res", "mean"))
+    AF = k.groupby(["outlet_id", "animal", "form"])["res"].mean()
+    ANY = k.groupby("outlet_id").agg(lq=("q", "sum"), r=("res", "mean"), n=("q", "size"))
+    ia = pd.MultiIndex.from_arrays([p["outlet_id"], an])
+    other = an.map({"cat": "dog", "dog": "cat"})
+    io = pd.MultiIndex.from_arrays([p["outlet_id"], other])
+    iaf = pd.MultiIndex.from_arrays([p["outlet_id"], an, fo])
+    F = pd.DataFrame(index=p.index)
+    F["f_same_lq"] = np.log1p(A["lq"].reindex(ia).fillna(0).to_numpy())
+    F["f_other_lq"] = np.log1p(A["lq"].reindex(io).fillna(0).to_numpy())
+    F["f_same_n"] = A["n"].reindex(ia).fillna(0).to_numpy()
+    r_af, r_a, r_any = AF.reindex(iaf).to_numpy(), A["r"].reindex(ia).to_numpy(), \
+        ANY["r"].reindex(p["outlet_id"]).to_numpy()
+    F["f_near_res"] = np.where(~np.isnan(r_af), r_af, np.where(~np.isnan(r_a), r_a, np.nan_to_num(r_any)))
+    F["f_near_lvl"] = np.where(~np.isnan(r_af), 3, np.where(~np.isnan(r_a), 2, np.where(~np.isnan(r_any), 1, 0)))
+    F["f_any_n"] = ANY["n"].reindex(p["outlet_id"]).fillna(0).to_numpy()
+    F["f_dog"] = (an == "dog").astype(int).to_numpy()
+    for c in F.columns:
+        F[c] = np.where(is_feed, F[c], 0)
+    kp = keys.assign(res=add.resid)
+    prem = kp[kp["sku_id"].isin(PREMIUM)].groupby("outlet_id")["res"].agg(["sum", "size"])
+    aff = (prem["sum"] / (prem["size"] + 1)).reindex(p["outlet_id"]).fillna(0).to_numpy()
+    F["prem_aff"] = np.where(p["sku_id"].isin(PREMIUM), aff, 0)
+    F["is_prem"] = p["sku_id"].isin(PREMIUM).astype(int).to_numpy()
+    F.index = pd.MultiIndex.from_frame(p)
+    return F

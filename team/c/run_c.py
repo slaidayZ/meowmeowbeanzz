@@ -3,7 +3,7 @@
   python team/c/run_c.py --data data            # ~2–3 мин, seed фиксирован
 
 Пишет:
-  team/c/review/oof.csv            OOF лучшего варианта (5 фолдов по магазинам, team/common/folds.py)
+  team/c/review/oof.csv            OOF финального варианта (FINAL_VARIANT) (5 фолдов по магазинам, team/common/folds.py)
   team/c/review/oof_<вариант>.csv  OOF каждого варианта — для evaluate.py
   team/c/review/*.csv              разрезы ошибок, промахи, перекос выбора, однородность категорий
   team/c/submission/forecast.csv   4 000 test-пар (модель на всех 2 000 val)
@@ -39,6 +39,10 @@ from plan_c import build_plan  # noqa: E402
 
 warnings.filterwarnings("ignore")
 KEY = ["outlet_id", "sku_id"]
+# Финальный вариант выбран по протоколу dev/holdout (experiments_c.py, README «Проверка улучшений»):
+# v5 лучше v4 на dev во всех 4 разбиениях (−0,03), но на holdout не лучше (1,644 против 1,642) —
+# по правилу приёмки остаёмся на более простом v4.
+FINAL_VARIANT = "v4_knn"
 N_CATS = 6  # категорий на товар (+ KA); выбор — по однородности на val, см. README
 
 
@@ -203,11 +207,12 @@ def main() -> None:
         rows.append({"вариант": name, **metrics(pr, y), "std по фолдам": float(np.std(per_fold)),
                      "сек": round(time.time() - t, 1), "что": note})
     comp = pd.DataFrame(rows).set_index("вариант")
-    best = comp["ошибка×"].idxmin()
+    best = FINAL_VARIANT
+    comp["финальный"] = comp.index == best
     pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"],
                   "pred": np.expm1(oofs[best]).clip(0)}).to_csv(rev / "oof.csv", index=False)
     comp.to_csv(rev / "compare.csv")
-    print(f"[{time.time() - t0:5.0f}s] сравнение вариантов (OOF, 5 фолдов по магазинам); лучший: {best}")
+    print(f"[{time.time() - t0:5.0f}s] сравнение вариантов (OOF, 5 фолдов по магазинам); финальный: {best} (минимум OOF: {comp["ошибка×"].idxmin()})")
     print(comp.drop(columns="что").round(3).to_string())
 
     # --- где похожесть работает: разрезы

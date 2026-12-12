@@ -235,7 +235,7 @@ R.models=el=>{
  const M=D.models,cs=M.cards;
  el.innerHTML=`<h2>3. Модели</h2>${intro('Мы строили модели по возрастанию сложности: от простого правила (v1) до стека (v5). Каждую проверяли по 5 фолдам на точках, которых модель не видела (OOF). Так видно, даёт ли усложнение реальный выигрыш, а не просто запоминание.')}
  <div class="intro"><b>Как читать карточку.</b> ${tip('ошибка× — во сколько раз в среднем ошибаемся (меньше лучше). std — насколько результат гуляет между фолдами. WAPE — суммарная ошибка в % от объёма. в±30% — доля попаданий в коридор. прогноз/факт — занижаем (меньше 1) или завышаем. провал партии — доля поставленных пар, не продавших партию. Например, у v5 ошибка× 1,628: «ошибаемся в 1,6 раза». Столбцы-фолды проверяют, что результат не случаен.')}<div class="src"><b>Откуда и чем.</b> review/compare.csv и oof_v*.csv — их пишет run_c.py (pandas, numpy, scikit-learn: Ridge, HistGradientBoosting; ALS и kNN — собственный код в models_c.py); метрики — team/common/evaluate.py; обучение 35–100 с, seed 42.</div></div>
- <div class="grid">${cs.map(c=>`<div class="mc ${c.k==='v5'?'best':''}"><h3>${c.title} ${c.k==='v5'?'<span class="pill">лучший</span>':''}</h3>
+ <div class="grid">${cs.map(c=>`<div class="mc ${c.best?'best':''}"><h3>${c.title} ${c.best?'<span class="pill">финальный</span>':''}</h3>
  <div>${tip(c.what)}</div><div class="an">${tip(ANALOGY[c.k])}</div>
  <dl><dt>ошибка×</dt><dd><b>${f3(c.err)}</b></dd><dt>std по фолдам</dt><dd>${c.std!=null?f3(c.std):'—'}</dd><dt>WAPE, %</dt><dd>${f1(c.wape)}</dd><dt>в±30%, %</dt><dd>${f1(c.w30)}</dd><dt>прогноз/факт</dt><dd>${f2(c.pf)}</dd><dt>провал партии, %</dt><dd>${f1(c.fail)}</dd></dl>
  <div class="concl"><b>Почему так.</b> ${WHY[c.k]}</div></div>`).join('')}</div>
