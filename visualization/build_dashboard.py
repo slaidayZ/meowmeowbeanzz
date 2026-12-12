@@ -358,7 +358,10 @@ PAGE = PAGE.replace(
     '<section class="pane" id="quality">',
     '''<section class="pane" id="audit"><div class="cards" id="auditKpis"></div><div class="grid">
 <article class="card wide"><h2>Сводка по файлам: исходник → очищенная копия</h2><p class="sub">Исходные CSV не меняются. В data/cleaned лежат отдельные копии: удалены только полные дубли строк, пробелы по краям убраны, типы чисел/дат приведены к одному формату. Пропуски сохранены.</p><div class="table-wrap"><table><thead id="auditFilesHead"></thead><tbody id="auditFilesBody"></tbody></table></div></article>
+<article class="card"><h2>Строки файлов: до / после</h2><p class="sub">Зелёный — очищенная копия; серый — исходный CSV.</p><div class="canvas"><canvas id="auditRowsChart"></canvas></div></article>
+<article class="card"><h2>Пропуски по столбцам</h2><p class="sub">Показывает поля, где чаще всего нет значения.</p><div class="canvas"><canvas id="auditMissingChart"></canvas></div></article>
 <article class="card wide"><h2>Отгрузки: сравнение до и после</h2><p class="sub">Возвраты и нулевые строки оставлены: они не являются точными дублями и могут быть важны для сверки.</p><div class="table-wrap"><table><thead id="auditShipHead"></thead><tbody id="auditShipBody"></tbody></table></div></article>
+<article class="card wide"><h2>Объём отгрузок до / после</h2><p class="sub">Штуки и сумма отгрузок показаны отдельно, чтобы сохранить читаемый масштаб графиков.</p><div class="grid"><div class="canvas"><canvas id="auditUnitsChart"></canvas></div><div class="canvas"><canvas id="auditAmountChart"></canvas></div></div></article>
 <article class="card"><h2>Проверки связей и ключей</h2><div id="auditChecks"></div></article>
 <article class="card"><h2>Пропуски по исходным столбцам</h2><p class="sub">Пропуск не всегда ошибка: например, дата открытия точки могла не передаваться.</p><div class="table-wrap"><table><thead id="missingHead"></thead><tbody id="missingBody"></tbody></table></div></article>
 <article class="card wide"><h2>Точные строки, удалённые из очищенной копии</h2><p class="sub">Список совпадающих строк из первоначального shipments.csv. Он помогает проверить, что именно убралось; исходник сохранён без изменений.</p><div class="controls"><input id="duplicateSearch" placeholder="Поиск по документу, точке, SKU, дате…"><button onclick="clearAuditSearch()">Очистить</button></div><div class="table-wrap"><table><thead id="duplicateHead"></thead><tbody id="duplicateBody"></tbody></table></div><div class="paging" id="duplicatePaging"></div></article>
@@ -369,12 +372,14 @@ PAGE = PAGE.replace(
     'let data=rows.map(r=>({row:r,text:normalizeSearch(Object.values(r).join(\' \'))}));const render=()=>{let q=normalizeSearch(document.getElementById(searchId).value).trim().split(/\\s+/).filter(Boolean),sel=selectId?document.getElementById(selectId).value:\'\';filtered[kind]=data.filter(x=>(!q.length||q.every(term=>x.text.includes(term)))&&',
 )
 PAGE = PAGE.replace(
-    "document.getElementById(searchId).addEventListener('input',()=>{pages[kind]=0;render()});if(selectId)",
-    "let inputTimer;document.getElementById(searchId).addEventListener('input',()=>{clearTimeout(inputTimer);inputTimer=setTimeout(()=>{pages[kind]=0;render()},120)});if(selectId)",
-)
-PAGE = PAGE.replace(
     'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const pageSize=50;',
-    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const normalizeSearch=s=>String(s??\'\').normalize(\'NFKC\').toLocaleLowerCase(\'ru\');const pageSize=50;',
+    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const normalizeSearch=s=>String(s??\'\').normalize(\'NFKC\').toLocaleLowerCase(\'ru\');const searchAliases={батончики:\'батончик\',батончиков:\'батончик\',батончика:\'батончик\',сети:\'сеть\',конфеты:\'конфет\',снеки:\'снек\',напитки:\'напит\',шоколадки:\'шоколад\'};const matchesSearchTerm=(text,word)=>{const w=normalizeSearch(word),stem=w.replace(/(иями|ями|ами|ого|ему|ыми|ими|иях|ах|ях|ов|ев|ей|ам|ям|ы|и|а|я|у|ю|е|ом|ем|ь)$/u,\'\');return [w,searchAliases[w],stem].filter(x=>x&&x.length>=3).some(x=>text.includes(x))};const pageSize=50;',
+)
+PAGE = PAGE.replace('x.text.includes(term)', 'matchesSearchTerm(x.text,term)')
+PAGE = PAGE.replace('terms.every(term=>t.includes(term))', 'terms.every(term=>matchesSearchTerm(t,term))')
+PAGE = PAGE.replace(
+    "if(selectId)document.getElementById(selectId).addEventListener('change',()=>{pages[kind]=0;render()});render()",
+    "if(selectId)document.getElementById(selectId).addEventListener('change',()=>{pages[kind]=0;render()});if(kind==='outlets')for(const id of ['outletDistrict','outletRep'])document.getElementById(id).addEventListener('change',()=>{pages[kind]=0;render()});render()",
 )
 PAGE = PAGE.replace(
     "['Прогноз, шт./мес.','units_per_month','num'],['Оценка за 2 мес.','units_2_months','num'],['Минимальная партия','min_pack','num'],['Часть min_pack','pack_ratio','num'],['Порог по прогнозу','pack_status','status'],['Действие в plan.csv','plan_action','status']",
@@ -388,11 +393,27 @@ PAGE = PAGE.replace(
     "function downloadFiltered(kind){",
     "for(const [id,kind] of [['outletSearch','outlets'],['skuSearch','skus'],['pairSearch','pairs'],['forecastSearch','forecasts']]){const input=document.getElementById(id);if(input){const b=document.createElement('button');b.type='button';b.textContent='Очистить';b.onclick=()=>clearSearch(id,kind);input.insertAdjacentElement('afterend',b)}}\nfunction downloadFiltered(kind){",
 )
+PAGE = PAGE.replace(
+    "if(id==='forecast'){barChart('forecastHistogram',D.forecast_distribution.map(a=>({label:a.label,v:a.value})),true,'#537dae',v=>fmt(v,0)+' пар')}",
+    "if(id==='forecast'){barChart('forecastHistogram',D.forecast_distribution.map(a=>({label:a.label,v:a.value})),true,'#537dae',v=>fmt(v,0)+' пар')}if(id==='audit'){drawAuditCharts()}",
+)
 PAGE = PAGE.replace("cls==='money'?money(v):cls==='num'?fmt(v):cls==='status'?", "cls==='money'?money(v):cls==='num'?fmt(v):cls==='pct'?fmt(Number(v)*100,1)+'%':cls==='status'?")
 PAGE = PAGE.replace('placeholder="Поиск: код, район, тип, ТП…"', 'placeholder="Несколько слов: код, район, тип, ТП…"')
 PAGE = PAGE.replace('placeholder="Поиск по SKU, названию или группе…"', 'placeholder="Несколько слов: SKU, название, группа…"')
 PAGE = PAGE.replace('placeholder="Код точки, SKU, район, название…"', 'placeholder="Несколько слов: точка, SKU, район…"')
 PAGE = PAGE.replace('placeholder="Поиск по коду точки, товару, типу…"', 'placeholder="Несколько слов: O0001 S01 город…"')
+PAGE = PAGE.replace('</style>', '.keyword-hints{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 18px 12px;font-size:11px;color:var(--muted)}.keyword-hints button{border:1px solid #d6e0d8;background:#f6faf6;border-radius:20px;padding:5px 9px;cursor:pointer;color:var(--green)}.keyword-hints button:hover{background:#e5f2e6}.keyword-title{width:100%;font-weight:650;color:var(--ink)}.keyword-list{display:flex;flex-wrap:wrap;gap:5px;max-height:110px;overflow:auto}</style>')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="outletHead"', '</button></div><div class="keyword-hints" id="outletKeywords"></div><div class="table-wrap"><table><thead id="outletHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="skuHead"', '</button></div><div class="keyword-hints" id="skuKeywords"></div><div class="table-wrap"><table><thead id="skuHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="forecastsHead"', '</button></div><div class="keyword-hints" id="forecastKeywords"></div><div class="table-wrap"><table><thead id="forecastsHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="pairHead"', '</button></div><div class="keyword-hints" id="pairKeywords"></div><div class="table-wrap"><table><thead id="pairHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="duplicateHead"', '</button></div><div class="keyword-hints" id="duplicateKeywords"></div><div class="table-wrap"><table><thead id="duplicateHead"')
+PAGE = PAGE.replace('</style>', '.keyword-hints{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 18px 12px;font-size:11px;color:var(--muted)}.keyword-hints button{border:1px solid #d6e0d8;background:#f6faf6;border-radius:20px;padding:5px 9px;cursor:pointer;color:var(--green)}.keyword-hints button:hover{background:#e5f2e6}.keyword-title{width:100%;font-weight:650;color:var(--ink)}.keyword-list{display:flex;flex-wrap:wrap;gap:5px;max-height:110px;overflow:auto}</style>')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="outletHead"', '</button></div><div class="keyword-hints" id="outletKeywords"></div><div class="table-wrap"><table><thead id="outletHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="skuHead"', '</button></div><div class="keyword-hints" id="skuKeywords"></div><div class="table-wrap"><table><thead id="skuHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="forecastsHead"', '</button></div><div class="keyword-hints" id="forecastKeywords"></div><div class="table-wrap"><table><thead id="forecastsHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="pairHead"', '</button></div><div class="keyword-hints" id="pairKeywords"></div><div class="table-wrap"><table><thead id="pairHead"')
+PAGE = PAGE.replace('</button></div><div class="table-wrap"><table><thead id="duplicateHead"', '</button></div><div class="keyword-hints" id="duplicateKeywords"></div><div class="table-wrap"><table><thead id="duplicateHead"')
 PAGE = PAGE.replace(
     '<section class="pane" id="outlets"><div class="card table-card">',
     '<section class="pane" id="outlets"><article class="card wide" id="outletProfile"><h2>Профиль точки</h2><p class="sub">Нажми на код точки в таблице, чтобы увидеть её историю, план и прогнозы.</p></article><div class="card table-card">',
@@ -432,9 +453,8 @@ PAGE = PAGE.replace(
 )
 PAGE = PAGE.replace(
     '<script>const D=__DATA__;',
-    '<script>const DATA_GZIP_BASE64="__DATA__";(async()=>{const packed=Uint8Array.from(atob(DATA_GZIP_BASE64),c=>c.charCodeAt(0));const decompressed=new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));const D=JSON.parse(await decompressed.text());window.page=page;window.openPairs=openPairs;window.downloadFiltered=downloadFiltered;window.clearAuditSearch=clearAuditSearch;window.duplicatePage=duplicatePage;',
+    '<script>const DATA_GZIP_BASE64="__DATA__";(async()=>{const packed=Uint8Array.from(atob(DATA_GZIP_BASE64),c=>c.charCodeAt(0));const decompressed=new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));const D=JSON.parse(await decompressed.text());window.page=page;window.openPairs=openPairs;window.showOutlet=showOutlet;window.downloadFiltered=downloadFiltered;window.clearAuditSearch=clearAuditSearch;window.duplicatePage=duplicatePage;',
 )
-PAGE = PAGE.replace('</script></body></html>', '})();</script></body></html>')
 PAGE = PAGE.replace(
     '</script></body></html>',
     r'''// Data audit: changes, missing values, relationships, and searchable exact duplicates.
@@ -446,7 +466,15 @@ document.getElementById('auditChecks').innerHTML=`<p>Неизвестных ко
 const mh=['Файл','Столбец','Пропусков','Доля'];document.getElementById('missingHead').innerHTML='<tr>'+mh.map(x=>`<th>${x}</th>`).join('')+'</tr>';document.getElementById('missingBody').innerHTML=A.missing.map(r=>`<tr><td>${safe(r.file)}</td><td>${safe(r.column)}</td><td>${auditFmt(r.missing)}</td><td>${auditFmt(r.percent)}%</td></tr>`).join('')||'<tr><td colspan="4">Пропусков нет</td></tr>';
 const DR=A.duplicate_rows, dheads=['doc_id','date','outlet_id','sku_id','doc_type','units','amount_kzt'], dpage=50;let dpageIndex=0,drows=DR;function renderDuplicates(){let terms=normalizeSearch(document.getElementById('duplicateSearch').value).trim().split(/\s+/).filter(Boolean),filteredRows=DR.filter(r=>{let t=normalizeSearch(dheads.map(k=>r[k]??'').join(' '));return !terms.length||terms.every(term=>t.includes(term))});let max=Math.max(0,Math.ceil(filteredRows.length/dpage)-1);dpageIndex=Math.min(dpageIndex,max);let start=dpageIndex*dpage;document.getElementById('duplicateHead').innerHTML='<tr>'+dheads.map(k=>`<th>${safe(k)}</th>`).join('')+'</tr>';document.getElementById('duplicateBody').innerHTML=filteredRows.slice(start,start+dpage).map(r=>'<tr>'+dheads.map(k=>`<td>${safe(r[k]??'')}</td>`).join('')+'</tr>').join('');document.getElementById('duplicatePaging').innerHTML=`${auditFmt(filteredRows.length)} совпадений из ${auditFmt(A.duplicate_rows_total)} · ${filteredRows.length?start+1:0}–${Math.min(start+dpage,filteredRows.length)} <button onclick="duplicatePage(-1)">Назад</button><button onclick="duplicatePage(1)">Дальше</button>`}function duplicatePage(d){let terms=normalizeSearch(document.getElementById('duplicateSearch').value).trim().split(/\s+/).filter(Boolean),n=DR.filter(r=>{let t=normalizeSearch(dheads.map(k=>r[k]??'').join(' '));return !terms.length||terms.every(term=>t.includes(term))}).length;dpageIndex=Math.max(0,Math.min(Math.ceil(n/dpage)-1,dpageIndex+d));renderDuplicates()}function clearAuditSearch(){document.getElementById('duplicateSearch').value='';dpageIndex=0;renderDuplicates()}document.getElementById('duplicateSearch').addEventListener('input',()=>{dpageIndex=0;renderDuplicates()});renderDuplicates();
 document.getElementById('duplicatePaging').insertAdjacentHTML('beforeend',`<span>Показаны строки, полностью удалённые из копии.</span>`);
-</script></body></html>''',
+function drawCompare(id,items){const [c,w,h]=setup(id);if(w<10||h<10||!items.length)return;const max=Math.max(1,...items.flatMap(r=>[r.before,r.after])),left=Math.min(145,w*.42),right=54,top=31,rowH=(h-top-8)/items.length,track=w-left-right;c.font='10px Segoe UI,Arial';c.fillStyle='#87958d';c.fillRect(left,8,10,8);c.fillStyle='#59675f';c.fillText('До',left+14,16);c.fillStyle='#176b50';c.fillRect(left+48,8,10,8);c.fillStyle='#59675f';c.fillText('После',left+62,16);items.forEach((r,i)=>{const y=top+i*rowH;c.textAlign='right';c.textBaseline='middle';c.fillStyle='#59675f';let label=r.label.length>22?r.label.slice(0,21)+'…':r.label;c.fillText(label,left-7,y+rowH*.48);c.fillStyle='#aebbb3';c.fillRect(left,y+rowH*.14,track*r.before/max,Math.max(3,rowH*.24));c.fillStyle='#176b50';c.fillRect(left,y+rowH*.55,track*r.after/max,Math.max(3,rowH*.24));c.textAlign='left';c.fillStyle='#4c5c53';c.fillText(auditFmt(r.before),Math.min(w-46,left+track*r.before/max+3),y+rowH*.26);c.fillText(auditFmt(r.after),Math.min(w-46,left+track*r.after/max+3),y+rowH*.68)})}
+function drawAuditCharts(){drawCompare('auditRowsChart',A.files.map(r=>({label:r.file,before:r.rows_before,after:r.rows_after})));drawCompare('auditUnitsChart',[{label:'Отгруженные штуки',before:A.shipment_before.delivery_units,after:A.shipment_after.delivery_units}]);drawCompare('auditAmountChart',[{label:'Сумма документов, ₸',before:A.shipment_before.delivery_amount_kzt,after:A.shipment_after.delivery_amount_kzt}]);barChart('auditMissingChart',A.missing.slice(0,9).map(r=>({label:r.file.replace('.csv','')+' · '+r.column,v:r.missing})),true,'#dc8740',v=>auditFmt(v))}
+function renderKeywordHints(id,title,values,searchId,kind){const host=document.getElementById(id);if(!host)return;const terms=[...new Set(values.map(v=>String(v??'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}));host.innerHTML=`<span class="keyword-title">${safe(title)} · нажми слово, чтобы показать совпадения:</span><div class="keyword-list"></div>`;const list=host.querySelector('.keyword-list');for(const term of terms){const button=document.createElement('button');button.type='button';button.textContent=term;button.title='Показать строки с этим словом';button.onclick=()=>{const input=document.getElementById(searchId);input.value=term;pages[kind]=0;window['render_'+kind]();input.focus()};list.appendChild(button)}}
+const pointTerms=O.flatMap(r=>[r.type,r.district,r.locality,r.rep_id]).concat(['O0001']);renderKeywordHints('outletKeywords','Точки: типы, районы, местность, ТП и пример кода',pointTerms,'outletSearch','outlets');
+renderKeywordHints('skuKeywords','Товары: группы, все названия и SKU',S.flatMap(r=>[r.group,r.name,r.sku_id]).concat(['батончики','шоколадки']),'skuSearch','skus');
+renderKeywordHints('forecastKeywords','Прогнозы: типы, районы, товары, категории и действия',F.flatMap(r=>[r.type,r.district,r.group,r.name,r.sku_id,r.category,r.pack_status,r.plan_action]).concat(['батончики','сети']),'forecastSearch','forecasts');
+renderKeywordHints('pairKeywords','Точка × товар: типы, районы, группы, товары и действия',O.flatMap(r=>[r.type,r.district,r.locality,r.rep_id]).concat(S.flatMap(r=>[r.group,r.name,r.sku_id]),['C1','C2','C3','C4','KEY','current','new','do_not_sell','батончики','кафе','сеть']),'pairSearch','pairs');
+renderKeywordHints('duplicateKeywords','Дубли: тип документа и примеры точек / SKU',DR.slice(0,60).flatMap(r=>[r.doc_type,r.outlet_id,r.sku_id]).concat(['отгрузка','возврат']),'duplicateSearch','audit');
+})();</script></body></html>''',
 )
 
 
