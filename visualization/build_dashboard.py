@@ -378,6 +378,13 @@ PAGE = PAGE.replace(
 PAGE = PAGE.replace('x.text.includes(term)', 'matchesSearchTerm(x.text,term)')
 PAGE = PAGE.replace('terms.every(term=>t.includes(term))', 'terms.every(term=>matchesSearchTerm(t,term))')
 PAGE = PAGE.replace(
+    'function tableSetup(kind,cols,rows,filterFn,searchId,selectId,selectProp){',
+    "function tableSetup(kind,cols,rows,filterFn,searchId,selectId,selectProp){const domPrefix={outlets:'outlet',skus:'sku',pairs:'pair',forecasts:'forecasts'}[kind]||kind;",
+)
+PAGE = PAGE.replace("kind+'Head'", "domPrefix+'Head'")
+PAGE = PAGE.replace("kind+'Body'", "domPrefix+'Body'")
+PAGE = PAGE.replace("kind+'Paging'", "domPrefix+'Paging'")
+PAGE = PAGE.replace(
     "if(selectId)document.getElementById(selectId).addEventListener('change',()=>{pages[kind]=0;render()});render()",
     "if(selectId)document.getElementById(selectId).addEventListener('change',()=>{pages[kind]=0;render()});if(kind==='outlets')for(const id of ['outletDistrict','outletRep'])document.getElementById(id).addEventListener('change',()=>{pages[kind]=0;render()});render()",
 )
