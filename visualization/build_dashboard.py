@@ -3,39 +3,102 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import json
 import math
-import zipfile
 from pathlib import Path
 
 import pandas as pd
 import numpy as np
 
 
-DEFAULT_ZIP = Path(r"C:\Users\slaid\Downloads\xcelerate-metrix-case.zip")
-PREFIX = "xcelerate-metrix-case/data/"
+def read_case_tables(data_dir: Path) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
+    """Read untouched case files and the separately generated cleaned copies."""
+    names = ("outlets", "skus", "reps", "shipments", "shipments_monthly", "val_pairs", "test_pairs")
+    missing = [f"{name}.csv" for name in names if not (data_dir / f"{name}.csv").is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing bundled case data in {data_dir}: {', '.join(missing)}")
+    raw = {name: pd.read_csv(data_dir / f"{name}.csv", encoding="utf-8-sig") for name in names}
+
+    clean_dir = data_dir / "cleaned"
+    cleaned = {}
+    for name, frame in raw.items():
+        clean_path = clean_dir / f"{name}.csv"
+        if clean_path.is_file():
+            cleaned[name] = pd.read_csv(clean_path, encoding="utf-8-sig")
+        else:
+            cleaned[name] = frame.drop_duplicates().copy()
+            for column in cleaned[name].select_dtypes(include="object").columns:
+                cleaned[name][column] = cleaned[name][column].map(lambda value: value.strip() if isinstance(value, str) else value)
+    return raw, cleaned
 
 
-def read_case_csv(archive: zipfile.ZipFile, name: str) -> pd.DataFrame:
-    return pd.read_csv(archive.open(PREFIX + name + ".csv"), encoding="utf-8-sig")
+def build_data_audit(raw: dict[str, pd.DataFrame], cleaned: dict[str, pd.DataFrame]) -> dict:
+    file_rows = []
+    missing_rows = []
+    for name, frame in raw.items():
+        after = cleaned[name]
+        file_rows.append({
+            "file": f"{name}.csv", "rows_before": int(len(frame)),
+            "duplicates_removed": int(len(frame) - len(after)), "rows_after": int(len(after)),
+            "missing_before": int(frame.isna().sum().sum()), "missing_after": int(after.isna().sum().sum()),
+            "columns": int(len(frame.columns)),
+        })
+        for column, count in frame.isna().sum().items():
+            if count:
+                missing_rows.append({"file": f"{name}.csv", "column": str(column), "missing": int(count), "percent": round(float(count / len(frame) * 100), 2) if len(frame) else 0})
+
+    raw_ship = raw["shipments"].copy()
+    clean_ship = cleaned["shipments"].copy()
+    for frame in (raw_ship, clean_ship):
+        frame["units"] = pd.to_numeric(frame["units"], errors="coerce")
+        frame["amount_kzt"] = pd.to_numeric(frame["amount_kzt"], errors="coerce")
+    def shipment_summary(frame: pd.DataFrame) -> dict:
+        deliveries = frame[(frame.doc_type == "отгрузка") & (frame.units > 0)]
+        returns = frame[(frame.doc_type == "возврат") & (frame.units < 0)]
+        return {
+            "rows": int(len(frame)), "deliveries": int(len(deliveries)),
+            "delivery_units": float(deliveries.units.sum()), "delivery_amount_kzt": float(deliveries.amount_kzt.sum()),
+            "return_rows": int(len(returns)), "return_units": float(returns.units.sum()),
+            "zero_unit_rows": int(frame.units.eq(0).sum()),
+            "outlet_sku_pairs": int(frame[["outlet_id", "sku_id"]].drop_duplicates().shape[0]),
+        }
+    original_ids = set(raw["outlets"]["outlet_id"].dropna())
+    original_skus = set(raw["skus"]["sku_id"].dropna())
+    refs = {
+        "unknown_outlets": int((~clean_ship.outlet_id.isin(original_ids)).sum()),
+        "unknown_skus": int((~clean_ship.sku_id.isin(original_skus)).sum()),
+        "duplicate_outlet_keys": int(raw["outlets"].duplicated(["outlet_id"]).sum()),
+        "duplicate_sku_keys": int(raw["skus"].duplicated(["sku_id"]).sum()),
+        "duplicate_rep_keys": int(raw["reps"].duplicated(["rep_id"]).sum()),
+    }
+    duplicate_mask = raw_ship.duplicated(keep="first")
+    duplicate_rows = raw_ship.loc[duplicate_mask].head(3000).fillna("").to_dict(orient="records")
+    return {
+        "files": file_rows, "missing": sorted(missing_rows, key=lambda r: (-r["missing"], r["file"], r["column"])),
+        "shipment_before": shipment_summary(raw_ship), "shipment_after": shipment_summary(clean_ship),
+        "references": refs, "duplicate_rows": duplicate_rows,
+        "duplicate_rows_total": int(duplicate_mask.sum()),
+    }
 
 
-def build_data(zip_path: Path, submission: Path) -> dict:
-    with zipfile.ZipFile(zip_path) as archive:
-        outlets = read_case_csv(archive, "outlets")
-        skus = read_case_csv(archive, "skus")
-        reps = read_case_csv(archive, "reps")
-        shipments = read_case_csv(archive, "shipments")
-        val = read_case_csv(archive, "val_pairs")
-        test = read_case_csv(archive, "test_pairs")
+def build_data(data_dir: Path, submission: Path) -> dict:
+    raw_tables, clean_tables = read_case_tables(data_dir)
+    audit = build_data_audit(raw_tables, clean_tables)
+    outlets = clean_tables["outlets"].copy()
+    skus = clean_tables["skus"].copy()
+    reps = clean_tables["reps"].copy()
+    shipments = clean_tables["shipments"].copy()
+    val = clean_tables["val_pairs"].copy()
+    test = clean_tables["test_pairs"].copy()
 
     categories = pd.read_csv(submission / "categories.csv", encoding="utf-8-sig")
     forecast = pd.read_csv(submission / "forecast.csv", encoding="utf-8-sig")
     plan = pd.read_csv(submission / "plan.csv", encoding="utf-8-sig")
     report = pd.read_csv(submission / "validation_report.csv", encoding="utf-8-sig")
 
-    raw_shipment_row_count = len(shipments)
-    shipments = shipments.drop_duplicates().copy()
+    raw_shipment_row_count = len(raw_tables["shipments"])
     shipments["date"] = pd.to_datetime(shipments["date"], errors="coerce")
     shipments["units"] = pd.to_numeric(shipments["units"], errors="coerce").fillna(0)
     shipments["amount_kzt"] = pd.to_numeric(shipments["amount_kzt"], errors="coerce").fillna(0)
@@ -170,9 +233,18 @@ def build_data(zip_path: Path, submission: Path) -> dict:
     action_counts = plan.action.value_counts().to_dict()
     test_details = (forecast.merge(outlets[["outlet_id", "type", "district", "rep_id"]], on="outlet_id", how="left")
                     .merge(skus[["sku_id", "name", "group", "price_kzt", "min_pack"]], on="sku_id", how="left")
-                    .merge(plan[["outlet_id", "sku_id", "action", "reason"]], on=["outlet_id", "sku_id"], how="left"))
+                    .merge(plan[["outlet_id", "sku_id", "action", "reason"]], on=["outlet_id", "sku_id"], how="left")
+                    .merge(history[["outlet_id", "sku_id", "historical_monthly_units", "last_date"]], on=["outlet_id", "sku_id"], how="left")
+                    .merge(sku_history.rename(columns={"historical_monthly_units": "sku_historical_monthly_units"}), on="sku_id", how="left")
+                    .merge(categories[["outlet_id", "sku_id", "category"]], on=["outlet_id", "sku_id"], how="left")
+                    .merge(type_validation[["type", "n", "error_multiplier", "wape"]].rename(columns={"n": "validation_n", "error_multiplier": "type_error_multiplier", "wape": "type_wape"}), on="type", how="left"))
+    test_details["last_date"] = test_details.last_date.fillna("")
+    test_details["category"] = test_details.category.fillna("")
+    test_details["forecast_amount_kzt_month"] = test_details.units_per_month * test_details.price_kzt
     test_details["units_2_months"] = test_details.units_per_month * 2
     test_details["pack_ratio"] = test_details.units_2_months / test_details.min_pack.replace(0, pd.NA)
+    test_details["units_month_to_pack"] = ((test_details.min_pack - test_details.units_2_months).clip(lower=0) / 2)
+    test_details["units_shortfall_2m"] = (test_details.min_pack - test_details.units_2_months).clip(lower=0)
     test_details["pack_status"] = (test_details.units_2_months >= test_details.min_pack).map({True: "Партия покрывается", False: "Ниже min_pack"})
     test_details["plan_action"] = test_details.action.fillna("без действия")
     test_details["plan_reason"] = test_details.reason.fillna("")
@@ -222,9 +294,10 @@ def build_data(zip_path: Path, submission: Path) -> dict:
         "type_forecast": type_forecast.to_dict(orient="records"),
         "forecast_summary": forecast_summary,
         "forecast_distribution": [{"label": str(index), "value": int(value)} for index, value in forecast_distribution.items()],
-        "test_forecasts": test_details[["outlet_id", "type", "district", "rep_id", "sku_id", "name", "group", "units_per_month", "units_2_months", "min_pack", "pack_ratio", "pack_status", "plan_action", "plan_reason"]].to_dict(orient="records"),
-        "outlet_rows": outlets.fillna("").to_dict(orient="records"),
-        "sku_rows": skus.fillna("").to_dict(orient="records"),
+        "audit": audit,
+        "test_forecasts": test_details[["outlet_id", "type", "district", "rep_id", "sku_id", "name", "group", "category", "units_per_month", "forecast_amount_kzt_month", "units_2_months", "min_pack", "pack_ratio", "units_month_to_pack", "units_shortfall_2m", "pack_status", "historical_monthly_units", "sku_historical_monthly_units", "last_date", "validation_n", "type_error_multiplier", "type_wape", "plan_action", "plan_reason"]].to_dict(orient="records"),
+        "outlet_rows": outlets.astype(object).where(pd.notna(outlets), "").to_dict(orient="records"),
+        "sku_rows": skus.astype(object).where(pd.notna(skus), "").to_dict(orient="records"),
         "pair_rows": pairs[["outlet_id", "sku_id", "name", "group", "type", "district", "locality", "rep_id", "gross_units", "return_units", "historical_monthly_units", "last_date", "category", "units_per_month", "action", "units", "amount_kzt", "kg", "reason"]].values.tolist(),
         "validation": report.fillna("").to_dict(orient="records"),
         "column_help": {
@@ -239,7 +312,7 @@ def build_data(zip_path: Path, submission: Path) -> dict:
 PAGE = r'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xcelerate · данные и прогноз</title><style>
 :root{--ink:#14251f;--muted:#66746d;--line:#e1e9e3;--paper:#f3f7f3;--green:#176b50;--deep:#123c30;--lime:#b5e66a;--orange:#dc8740;--blue:#537dae;--red:#ad4b45}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Segoe UI",Arial,sans-serif}main{max-width:1440px;margin:auto;padding:24px}.hero{background:var(--deep);border-radius:22px;color:white;padding:28px 32px;position:relative;overflow:hidden}.eyebrow{color:#c6e998;text-transform:uppercase;letter-spacing:.13em;font-weight:700;font-size:11px}.hero h1{font-size:clamp(27px,4vw,41px);line-height:1.05;margin:10px 0}.hero p{max-width:850px;color:#d7e8df;margin:8px 0 0}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:17px 0}.tab{border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 15px;border-radius:11px;cursor:pointer;font-weight:650;text-decoration:none;display:inline-block}.tab.active{background:var(--green);border-color:var(--green);color:#fff}.pane{display:none}.pane.active{display:block}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:12px 0 18px}.card,.kpi,.note{background:#fff;border:1px solid var(--line);border-radius:15px}.kpi{padding:14px}.kpi strong{display:block;font-size:24px;color:var(--green);line-height:1.2}.kpi span{font-size:11px;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{padding:17px 19px;min-width:0}.card h2{font-size:17px;margin:0 0 3px}.sub{font-size:11px;color:var(--muted);margin:0 0 12px}.wide{grid-column:1/-1}.canvas{height:260px}.canvas.tall{height:330px}canvas{width:100%;height:100%;display:block}.table-card{padding:0;overflow:hidden}.table-head{padding:17px 18px 11px}.controls{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 13px}.controls input,.controls select{border:1px solid #d6e0d8;background:#fff;border-radius:9px;padding:9px 10px;font:inherit;min-width:140px}.controls input{flex:1}.controls button,.download{border:1px solid #c9d8cc;background:#f7faf7;border-radius:9px;padding:9px 12px;cursor:pointer;font-weight:600;color:var(--green)}.table-wrap{overflow:auto;max-height:66vh;border-top:1px solid var(--line)}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12px}th,td{padding:9px 10px;border-bottom:1px solid #edf1ed;text-align:right}th{position:sticky;top:0;background:#edf4ee;color:#45574d;z-index:1;font-size:11px}th:first-child,td:first-child{text-align:left}td.left{text-align:left}tbody tr:hover{background:#f4f9f3}td.link{color:var(--green);font-weight:700;cursor:pointer;text-decoration:underline}.tag{display:inline-block;border-radius:100px;background:#edf3ee;padding:3px 8px;font-size:10px}.tag.new{background:#e4f4d2;color:#295b23}.tag.current{background:#deeee8;color:#16573e}.tag.do_not_sell{background:#fae8e5;color:#903d37}.paging{display:flex;gap:9px;align-items:center;justify-content:flex-end;padding:11px 18px;color:var(--muted);font-size:12px}.paging button{border:1px solid var(--line);background:#fff;padding:6px 11px;border-radius:7px;cursor:pointer}.note{padding:15px 18px;margin:14px 0;border-left:4px solid var(--orange);color:var(--muted)}.note b{display:block;color:var(--ink);margin-bottom:4px}.matrix{overflow:auto}.matrix table{min-width:580px}.matrix td{text-align:center;border-radius:6px;font-weight:700}.source{font-size:10px;color:var(--muted);margin-top:16px}.legend{color:var(--muted);font-size:10px;margin-top:7px}.quality{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.quality .kpi{padding:12px}.quality .kpi strong{font-size:21px}@media(max-width:850px){.cards{grid-template-columns:repeat(2,1fr)}}@media(max-width:680px){main{padding:13px}.hero{padding:22px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.cards{grid-template-columns:repeat(2,1fr)}.quality{grid-template-columns:1fr}}
 </style></head><body><main><header class="hero"><div class="eyebrow">Xcelerate · Metrix · данные до и после прогноза</div><h1>Планирование поставок по точкам и товарам</h1><p>Сводный сайт по исходному архиву и сохранённым результатам модели. Ищи торговую точку или SKU, сравнивай фактическую историю отгрузок с прогнозом и новыми рекомендациями.</p></header>
-<nav class="tabs"><button class="tab active" data-pane="overview">Обзор</button><button class="tab" data-pane="outlets">Точки</button><button class="tab" data-pane="skus">Товары</button><button class="tab" data-pane="types">По типам точек</button><button class="tab" data-pane="forecast">Что означает прогноз</button><button class="tab" data-pane="pairs">Точка × товар</button><button class="tab" data-pane="quality">Качество и метод</button><a class="tab" href="raw_data.html">Сырые данные</a></nav>
+<nav class="tabs"><button class="tab active" data-pane="overview">Обзор</button><button class="tab" data-pane="outlets">Точки</button><button class="tab" data-pane="skus">Товары</button><button class="tab" data-pane="types">По типам точек</button><button class="tab" data-pane="forecast">Что означает прогноз</button><button class="tab" data-pane="pairs">Точка × товар</button><button class="tab" data-pane="audit">Аудит данных</button><button class="tab" data-pane="quality">Качество и метод</button><a class="tab" href="raw_data.html">Поиск по CSV</a></nav>
 <section class="pane active" id="overview"><div class="cards" id="kpis"></div><div class="grid"><article class="card"><h2>Точки по типам</h2><p class="sub">Распределение 3 000 точек</p><div class="canvas"><canvas id="outletChart"></canvas></div></article><article class="card"><h2>Отгрузки по месяцам</h2><p class="sub">Штуки — зелёная линия; сумма документов — оранжевая, ₸</p><div class="canvas"><canvas id="monthChart"></canvas></div></article><article class="card"><h2>Отгрузки по товарным группам</h2><p class="sub">Сумма документов типа «отгрузка», тенге</p><div class="canvas"><canvas id="groupChart"></canvas></div></article><article class="card"><h2>Топ SKU по сумме отгрузок</h2><p class="sub">История за период кейса</p><div class="canvas tall"><canvas id="skuChart"></canvas></div></article><article class="card wide"><h2>Проникновение товарных групп по типам точек</h2><p class="sub">Доля точек типа, где за год встречалась отгрузка товара из группы</p><div id="heatmap" class="matrix"></div></article></div><aside class="note"><b>«До» и «после» — это сравнение истории с плановым сценарием</b><span id="scenarioNote"></span></aside></section>
 <section class="pane" id="outlets"><div class="card table-card"><div class="table-head"><h2>Торговые точки</h2><p class="sub">История отгрузок за год рядом с оценкой месячного плана после добавления рекомендованных новых товаров. Геокоординат в кейсе нет.</p></div><div class="controls"><input id="outletSearch" placeholder="Поиск: код, район, тип, ТП…"><select id="outletType"><option value="">Все типы</option></select><button class="download" onclick="downloadFiltered('outlets')">Скачать CSV</button></div><div class="table-wrap"><table><thead id="outletHead"></thead><tbody id="outletBody"></tbody></table></div><div class="paging" id="outletPaging"></div></div></section>
 <section class="pane" id="skus"><div class="card table-card"><div class="table-head"><h2>Товары (SKU)</h2><p class="sub">По каждому товару: история отгрузок до прогноза, проверочные прогнозы и новые рекомендации.</p></div><div class="controls"><input id="skuSearch" placeholder="Поиск по SKU, названию или группе…"><select id="skuGroup"><option value="">Все группы</option></select><button class="download" onclick="downloadFiltered('skus')">Скачать CSV</button></div><div class="table-wrap"><table><thead id="skuHead"></thead><tbody id="skuBody"></tbody></table></div><div class="paging" id="skuPaging"></div></div></section>
@@ -279,6 +352,104 @@ const qcols=[['Срез','slice'],['Пар','n'],['Ошибка модели, ×
 </script></body></html>'''
 
 
+# Extend the compact page template with an integrated data-quality report and
+# make every dashboard table search support multiple terms across all columns.
+PAGE = PAGE.replace(
+    '<section class="pane" id="quality">',
+    '''<section class="pane" id="audit"><div class="cards" id="auditKpis"></div><div class="grid">
+<article class="card wide"><h2>Сводка по файлам: исходник → очищенная копия</h2><p class="sub">Исходные CSV не меняются. В data/cleaned лежат отдельные копии: удалены только полные дубли строк, пробелы по краям убраны, типы чисел/дат приведены к одному формату. Пропуски сохранены.</p><div class="table-wrap"><table><thead id="auditFilesHead"></thead><tbody id="auditFilesBody"></tbody></table></div></article>
+<article class="card wide"><h2>Отгрузки: сравнение до и после</h2><p class="sub">Возвраты и нулевые строки оставлены: они не являются точными дублями и могут быть важны для сверки.</p><div class="table-wrap"><table><thead id="auditShipHead"></thead><tbody id="auditShipBody"></tbody></table></div></article>
+<article class="card"><h2>Проверки связей и ключей</h2><div id="auditChecks"></div></article>
+<article class="card"><h2>Пропуски по исходным столбцам</h2><p class="sub">Пропуск не всегда ошибка: например, дата открытия точки могла не передаваться.</p><div class="table-wrap"><table><thead id="missingHead"></thead><tbody id="missingBody"></tbody></table></div></article>
+<article class="card wide"><h2>Точные строки, удалённые из очищенной копии</h2><p class="sub">Список совпадающих строк из первоначального shipments.csv. Он помогает проверить, что именно убралось; исходник сохранён без изменений.</p><div class="controls"><input id="duplicateSearch" placeholder="Поиск по документу, точке, SKU, дате…"><button onclick="clearAuditSearch()">Очистить</button></div><div class="table-wrap"><table><thead id="duplicateHead"></thead><tbody id="duplicateBody"></tbody></table></div><div class="paging" id="duplicatePaging"></div></article>
+</div></section><section class="pane" id="quality">'''
+)
+PAGE = PAGE.replace(
+    'let data=rows.map(r=>({row:r,text:JSON.stringify(r).toLowerCase()}));const render=()=>{let q=(document.getElementById(searchId).value||\'\').toLowerCase(),sel=selectId?document.getElementById(selectId).value:\'\';filtered[kind]=data.filter(x=>(!q||x.text.includes(q))&&',
+    'let data=rows.map(r=>({row:r,text:normalizeSearch(Object.values(r).join(\' \'))}));const render=()=>{let q=normalizeSearch(document.getElementById(searchId).value).trim().split(/\\s+/).filter(Boolean),sel=selectId?document.getElementById(selectId).value:\'\';filtered[kind]=data.filter(x=>(!q.length||q.every(term=>x.text.includes(term)))&&',
+)
+PAGE = PAGE.replace(
+    "document.getElementById(searchId).addEventListener('input',()=>{pages[kind]=0;render()});if(selectId)",
+    "let inputTimer;document.getElementById(searchId).addEventListener('input',()=>{clearTimeout(inputTimer);inputTimer=setTimeout(()=>{pages[kind]=0;render()},120)});if(selectId)",
+)
+PAGE = PAGE.replace(
+    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const pageSize=50;',
+    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const normalizeSearch=s=>String(s??\'\').normalize(\'NFKC\').toLocaleLowerCase(\'ru\');const pageSize=50;',
+)
+PAGE = PAGE.replace(
+    "['Прогноз, шт./мес.','units_per_month','num'],['Оценка за 2 мес.','units_2_months','num'],['Минимальная партия','min_pack','num'],['Часть min_pack','pack_ratio','num'],['Порог по прогнозу','pack_status','status'],['Действие в plan.csv','plan_action','status']",
+    "['Прогноз, шт./мес.','units_per_month','num'],['Выручка-ориентир/мес., ₸','forecast_amount_kzt_month','money'],['За 2 мес.','units_2_months','num'],['min_pack','min_pack','num'],['Покрытие партии','pack_ratio','pct'],['Не хватает за 2 мес.','units_shortfall_2m','num'],['Нужно/мес. для min_pack','units_month_to_pack','num'],['История пары/мес.','historical_monthly_units','num'],['История SKU/мес.','sku_historical_monthly_units','num'],['Последняя отгрузка','last_date'],['Категория','category'],['Ошибка типа ×','type_error_multiplier','num'],['Проверочных пар типа','validation_n','num'],['Порог по прогнозу','pack_status','status'],['Действие плана','plan_action','status'],['Причина действия','plan_reason']",
+)
+PAGE = PAGE.replace(
+    "function downloadFiltered(kind){",
+    "function clearSearch(id,kind){document.getElementById(id).value='';pages[kind]=0;window['render_'+kind]()}\nfunction downloadFiltered(kind){",
+)
+PAGE = PAGE.replace(
+    "function downloadFiltered(kind){",
+    "for(const [id,kind] of [['outletSearch','outlets'],['skuSearch','skus'],['pairSearch','pairs'],['forecastSearch','forecasts']]){const input=document.getElementById(id);if(input){const b=document.createElement('button');b.type='button';b.textContent='Очистить';b.onclick=()=>clearSearch(id,kind);input.insertAdjacentElement('afterend',b)}}\nfunction downloadFiltered(kind){",
+)
+PAGE = PAGE.replace("cls==='money'?money(v):cls==='num'?fmt(v):cls==='status'?", "cls==='money'?money(v):cls==='num'?fmt(v):cls==='pct'?fmt(Number(v)*100,1)+'%':cls==='status'?")
+PAGE = PAGE.replace('placeholder="Поиск: код, район, тип, ТП…"', 'placeholder="Несколько слов: код, район, тип, ТП…"')
+PAGE = PAGE.replace('placeholder="Поиск по SKU, названию или группе…"', 'placeholder="Несколько слов: SKU, название, группа…"')
+PAGE = PAGE.replace('placeholder="Код точки, SKU, район, название…"', 'placeholder="Несколько слов: точка, SKU, район…"')
+PAGE = PAGE.replace('placeholder="Поиск по коду точки, товару, типу…"', 'placeholder="Несколько слов: O0001 S01 город…"')
+PAGE = PAGE.replace(
+    '<section class="pane" id="outlets"><div class="card table-card">',
+    '<section class="pane" id="outlets"><article class="card wide" id="outletProfile"><h2>Профиль точки</h2><p class="sub">Нажми на код точки в таблице, чтобы увидеть её историю, план и прогнозы.</p></article><div class="card table-card">',
+)
+PAGE = PAGE.replace(
+    '<select id="outletType"><option value="">Все типы</option></select>',
+    '<select id="outletType"><option value="">Все типы</option></select><select id="outletDistrict"><option value="">Все районы</option></select><select id="outletRep"><option value="">Все ТП</option></select>',
+)
+PAGE = PAGE.replace('id="outletSearch" placeholder="Поиск: код, район, тип, ТП…"', 'id="outletSearch" placeholder="Несколько слов: O0001, район, тип, ТП…"')
+PAGE = PAGE.replace(
+    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const normalizeSearch=',
+    'const O=D.outlet_rows,S=D.sku_rows,F=D.test_forecasts;const normalizeSearch=',
+)
+PAGE = PAGE.replace(
+    "sel=selectId?document.getElementById(selectId).value:'';filtered[kind]=data.filter(x=>(!q.length||q.every(term=>x.text.includes(term)))&&(!sel||(sel==='__blank__'?String(x.row[selectProp]||'')==='':String(x.row[selectProp])===sel))).map(x=>x.row);",
+    "sel=selectId?document.getElementById(selectId).value:'';const more=kind==='outlets'?[['outletDistrict','district'],['outletRep','rep_id']]:[];filtered[kind]=data.filter(x=>(!q.length||q.every(term=>x.text.includes(term)))&&(!sel||(sel==='__blank__'?String(x.row[selectProp]||'')==='':String(x.row[selectProp])===sel))&&more.every(([id,key])=>!document.getElementById(id).value||String(x.row[key])===document.getElementById(id).value)).map(x=>x.row);",
+)
+PAGE = PAGE.replace(
+    "document.getElementById(kind+'Paging').innerHTML=`${fmt(list.length,0)} строк · ${list.length?start+1:0}–${Math.min(start+pageSize,list.length)}",
+    "document.getElementById(kind+'Paging').innerHTML=`Найдено ${fmt(list.length,0)} строк · ${list.length?start+1:0}–${Math.min(start+pageSize,list.length)}",
+)
+PAGE = PAGE.replace(
+    "if(c[3]==='outlet')html=`<td class=\"link\" onclick=\"openPairs('outlet','${safe(v)}')\">${safe(v)}</td>`;",
+    "if(c[3]==='outlet')html=kind==='outlets'?`<td class=\"link\" onclick=\"showOutlet('${safe(v)}')\">${safe(v)}</td>`:`<td class=\"link\" onclick=\"openPairs('outlet','${safe(v)}')\">${safe(v)}</td>`;",
+)
+PAGE = PAGE.replace(
+    "function clearSearch(id,kind){",
+    "function showOutlet(id){const o=O.find(r=>String(r.outlet_id)===String(id));if(!o)return;const detail=document.getElementById('outletProfile'),recommendations=P.filter(r=>String(r.outlet_id)===String(id)&&r.action==='new').sort((a,b)=>Number(b.units||0)-Number(a.units||0)).slice(0,8),forecasts=F.filter(r=>String(r.outlet_id)===String(id));detail.innerHTML=`<h2>Точка ${safe(o.outlet_id)} · профиль</h2><p class=\"sub\">${safe(o.type)} · ${safe(o.district)} · ${safe(o.locality)} · торговый представитель ${safe(o.rep_id)}</p><div class=\"cards\"><div class=\"kpi\"><strong>${fmt(o.historical_monthly_units,1)}</strong><span>исторический ориентир, шт./мес.</span></div><div class=\"kpi\"><strong>${fmt(o.test_forecast_units_month,1)}</strong><span>прогноз по проверочным SKU, шт./мес.</span></div><div class=\"kpi\"><strong>${fmt(o.current,0)} / ${fmt(o.new,0)} / ${fmt(o.do_not_sell,0)}</strong><span>текущие / новые / не продавать</span></div><div class=\"kpi\"><strong>${fmt(o.projected_monthly_reference,1)}</strong><span>история + план новых SKU, шт./мес.</span></div></div><p>Площадь: ${fmt(o.area_m2,0)} м² · кассы: ${fmt(o.checkouts,0)} · SKU с отгрузками: ${fmt(o.stocked_skus,0)} · отгружено: ${fmt(o.delivered_units_12m,0)} шт. · возвраты: ${fmt(o.returned_units_12m,0)} шт. · новых рекомендаций: ${fmt(o.recommended_new_skus,0)}.</p><h3>Первые новые рекомендации</h3><div class=\"table-wrap\"><table><thead><tr><th>SKU</th><th>Товар</th><th>Прогноз/мес.</th><th>План/мес.</th><th>Причина</th></tr></thead><tbody>${recommendations.map(r=>`<tr><td>${safe(r.sku_id)}</td><td>${safe(r.name)}</td><td>${fmt(r.units_per_month,1)}</td><td>${fmt(r.units,1)}</td><td>${safe(r.reason)}</td></tr>`).join('')||'<tr><td colspan=\"5\">Новых рекомендаций нет</td></tr>'}</tbody></table></div><p class=\"sub\">Проверочных прогнозов для этой точки: ${fmt(forecasts.length,0)}. Нажми поиск по SKU ниже или открой строку точки, чтобы увидеть все 40 товаров.</p>`;detail.scrollIntoView({behavior:'smooth',block:'start'})}\nfunction clearSearch(id,kind){",
+)
+PAGE = PAGE.replace(
+    "const repTypes=[...new Set(O.map(r=>r.type))].sort(),groups=[...new Set(S.map(r=>r.group))].sort();document.getElementById('outletType').innerHTML+=[...new Set(repTypes)].map(x=>`<option>${safe(x)}</option>`).join('');",
+    "const repTypes=[...new Set(O.map(r=>r.type))].sort(),districts=[...new Set(O.map(r=>r.district).filter(Boolean))].sort(),reps=[...new Set(O.map(r=>r.rep_id).filter(Boolean))].sort(),groups=[...new Set(S.map(r=>r.group))].sort();document.getElementById('outletType').innerHTML+=[...new Set(repTypes)].map(x=>`<option>${safe(x)}</option>`).join('');document.getElementById('outletDistrict').innerHTML+=[...districts].map(x=>`<option>${safe(x)}</option>`).join('');document.getElementById('outletRep').innerHTML+=[...reps].map(x=>`<option>${safe(x)}</option>`).join('');",
+)
+PAGE = PAGE.replace(
+    "window.page=page;window.openPairs=openPairs;window.downloadFiltered=downloadFiltered;",
+    "window.page=page;window.openPairs=openPairs;window.showOutlet=showOutlet;window.downloadFiltered=downloadFiltered;",
+)
+PAGE = PAGE.replace(
+    '<script>const D=__DATA__;',
+    '<script>const DATA_GZIP_BASE64="__DATA__";(async()=>{const packed=Uint8Array.from(atob(DATA_GZIP_BASE64),c=>c.charCodeAt(0));const decompressed=new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));const D=JSON.parse(await decompressed.text());window.page=page;window.openPairs=openPairs;window.downloadFiltered=downloadFiltered;window.clearAuditSearch=clearAuditSearch;window.duplicatePage=duplicatePage;',
+)
+PAGE = PAGE.replace('</script></body></html>', '})();</script></body></html>')
+PAGE = PAGE.replace(
+    '</script></body></html>',
+    r'''// Data audit: changes, missing values, relationships, and searchable exact duplicates.
+const A=D.audit, auditFmt=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:1}), auditMoney=v=>auditFmt(v)+' ₸';
+document.getElementById('auditKpis').innerHTML=`<div class="kpi"><strong>${auditFmt(A.files.length)}</strong><span>исходных CSV проверено</span></div><div class="kpi"><strong>${auditFmt(A.shipment_before.rows)} → ${auditFmt(A.shipment_after.rows)}</strong><span>строк отгрузок до и после</span></div><div class="kpi"><strong>${auditFmt(A.duplicate_rows_total)}</strong><span>точных дублей исключено из копии</span></div><div class="kpi"><strong>${auditFmt(A.references.unknown_outlets+A.references.unknown_skus)}</strong><span>отгрузок с неизвестной точкой или SKU</span></div>`;
+const af=[['CSV','file'],['Строк до','rows_before'],['Удалено полных дублей','duplicates_removed'],['Строк после','rows_after'],['Пропусков до','missing_before'],['Пропусков после','missing_after'],['Столбцов','columns']];document.getElementById('auditFilesHead').innerHTML='<tr>'+af.map(x=>`<th>${safe(x[0])}</th>`).join('')+'</tr>';document.getElementById('auditFilesBody').innerHTML=A.files.map(r=>'<tr>'+af.map((c,i)=>`<td>${i?auditFmt(r[c[1]]):safe(r[c[1]])}</td>`).join('')+'</tr>').join('');
+const sb=A.shipment_before,sa=A.shipment_after,sm=[['Всего строк','rows'],['Положительные строки отгрузки','deliveries'],['Штук в отгрузках','delivery_units'],['Сумма документов отгрузки','delivery_amount_kzt'],['Строк возвратов','return_rows'],['Штук возвратов (отрицательное значение)','return_units'],['Строк с нулевым количеством','zero_unit_rows'],['Уникальных точек × SKU','outlet_sku_pairs']];document.getElementById('auditShipHead').innerHTML='<tr><th>Показатель</th><th>До</th><th>После</th><th>Изменение</th></tr>';document.getElementById('auditShipBody').innerHTML=sm.map(([label,k])=>{let a=Number(sb[k]||0),b=Number(sa[k]||0),money=k.includes('amount');return `<tr><td>${safe(label)}</td><td>${money?auditMoney(a):auditFmt(a)}</td><td>${money?auditMoney(b):auditFmt(b)}</td><td>${money?auditMoney(b-a):auditFmt(b-a)}</td></tr>`}).join('');
+document.getElementById('auditChecks').innerHTML=`<p>Неизвестных кодов точки в отгрузках: <b>${auditFmt(A.references.unknown_outlets)}</b></p><p>Неизвестных SKU в отгрузках: <b>${auditFmt(A.references.unknown_skus)}</b></p><p>Дубли ID точки / SKU / ТП: <b>${auditFmt(A.references.duplicate_outlet_keys)} / ${auditFmt(A.references.duplicate_sku_keys)} / ${auditFmt(A.references.duplicate_rep_keys)}</b></p><p>Повторная пара точки и SKU — не считается ошибкой: у неё могут быть разные накладные и даты. Совпадающие doc_id тоже допустимы для нескольких товаров одного документа.</p><p>Оригинальные файлы хранятся отдельно; очистка выполняется в data/cleaned.</p>`;
+const mh=['Файл','Столбец','Пропусков','Доля'];document.getElementById('missingHead').innerHTML='<tr>'+mh.map(x=>`<th>${x}</th>`).join('')+'</tr>';document.getElementById('missingBody').innerHTML=A.missing.map(r=>`<tr><td>${safe(r.file)}</td><td>${safe(r.column)}</td><td>${auditFmt(r.missing)}</td><td>${auditFmt(r.percent)}%</td></tr>`).join('')||'<tr><td colspan="4">Пропусков нет</td></tr>';
+const DR=A.duplicate_rows, dheads=['doc_id','date','outlet_id','sku_id','doc_type','units','amount_kzt'], dpage=50;let dpageIndex=0,drows=DR;function renderDuplicates(){let terms=normalizeSearch(document.getElementById('duplicateSearch').value).trim().split(/\s+/).filter(Boolean),filteredRows=DR.filter(r=>{let t=normalizeSearch(dheads.map(k=>r[k]??'').join(' '));return !terms.length||terms.every(term=>t.includes(term))});let max=Math.max(0,Math.ceil(filteredRows.length/dpage)-1);dpageIndex=Math.min(dpageIndex,max);let start=dpageIndex*dpage;document.getElementById('duplicateHead').innerHTML='<tr>'+dheads.map(k=>`<th>${safe(k)}</th>`).join('')+'</tr>';document.getElementById('duplicateBody').innerHTML=filteredRows.slice(start,start+dpage).map(r=>'<tr>'+dheads.map(k=>`<td>${safe(r[k]??'')}</td>`).join('')+'</tr>').join('');document.getElementById('duplicatePaging').innerHTML=`${auditFmt(filteredRows.length)} совпадений из ${auditFmt(A.duplicate_rows_total)} · ${filteredRows.length?start+1:0}–${Math.min(start+dpage,filteredRows.length)} <button onclick="duplicatePage(-1)">Назад</button><button onclick="duplicatePage(1)">Дальше</button>`}function duplicatePage(d){let terms=normalizeSearch(document.getElementById('duplicateSearch').value).trim().split(/\s+/).filter(Boolean),n=DR.filter(r=>{let t=normalizeSearch(dheads.map(k=>r[k]??'').join(' '));return !terms.length||terms.every(term=>t.includes(term))}).length;dpageIndex=Math.max(0,Math.min(Math.ceil(n/dpage)-1,dpageIndex+d));renderDuplicates()}function clearAuditSearch(){document.getElementById('duplicateSearch').value='';dpageIndex=0;renderDuplicates()}document.getElementById('duplicateSearch').addEventListener('input',()=>{dpageIndex=0;renderDuplicates()});renderDuplicates();
+document.getElementById('duplicatePaging').insertAdjacentHTML('beforeend',`<span>Показаны строки, полностью удалённые из копии.</span>`);
+</script></body></html>''',
+)
+
+
 def json_safe(value):
     if isinstance(value, dict):
         return {str(k): json_safe(v) for k, v in value.items()}
@@ -293,13 +464,15 @@ def json_safe(value):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--zip", type=Path, default=DEFAULT_ZIP, help="Исходный ZIP кейса")
-    parser.add_argument("--submission", type=Path, default=Path("submission"), help="Папка с выходными CSV модели")
+    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parents[1] / "data", help="Папка с исходными и очищенными CSV кейса")
+    parser.add_argument("--submission", type=Path, default=Path(__file__).resolve().parents[1] / "submission", help="Папка с выходными CSV модели")
     parser.add_argument("--output", type=Path, default=Path(__file__).with_name("index.html"), help="Куда сохранить сайт")
     args = parser.parse_args()
-    data = build_data(args.zip, args.submission)
+    data = build_data(args.data, args.submission)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(PAGE.replace("__DATA__", json.dumps(json_safe(data), ensure_ascii=False, separators=(",", ":"), allow_nan=False)), encoding="utf-8")
+    payload = json.dumps(json_safe(data), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    packed = base64.b64encode(gzip.compress(payload, compresslevel=9, mtime=0)).decode("ascii")
+    args.output.write_text(PAGE.replace("__DATA__", packed), encoding="utf-8")
     print(f"Dashboard written: {args.output} ({args.output.stat().st_size:,} bytes)")
     print(f"Rows: {len(data['outlet_rows']):,} outlets, {len(data['sku_rows']):,} SKUs, {len(data['pair_rows']):,} outlet-SKU pairs")
 

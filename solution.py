@@ -593,7 +593,7 @@ def write_method(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, required=True, help="Path to the case data directory")
+    parser.add_argument("--data", type=Path, default=Path(__file__).resolve().parent / "data", help="Path to the bundled case data directory")
     parser.add_argument("--output", type=Path, default=Path("submission"), help="Submission output directory")
     parser.add_argument("--max-new-per-rep", type=int, default=15)
     parser.add_argument("--folds", type=int, default=5)
