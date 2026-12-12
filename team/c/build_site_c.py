@@ -295,13 +295,27 @@ def build(data: Path) -> dict:
                "new": [r(fc[fc.is_new_outlet].units_per_month.median(), 1), r(fc[~fc.is_new_outlet].units_per_month.median(), 1)],
                "total": r(fc.units_per_month.sum(), 0)}
 
+    # все модели и анализ (файлы пишет основная сессия; нет файла: раздел покажет заглушку)
+    am = REV / "all_models.csv"
+    if am.exists():
+        t = pd.read_csv(am, encoding="utf-8-sig")
+        D["allm"] = {"cols": list(t.columns), "rows": [[None if pd.isna(v) else (v if isinstance(v, str) else float(v)) for v in row] for row in t.itertuples(index=False)]}
+    an = HERE / "ANALYSIS.md"
+    D["analysis"] = an.read_text(encoding="utf-8") if an.exists() else ""
+
     # KPI
     v5 = ([x for x in m["cards"] if x.get("best")] or [x for x in m["cards"] if x["k"] == "v5"])[0]
     st = [x for x in m["cards"] if x["k"] == "starter"][0]
     s3t = s3[s3.trim == 0.05]
     ours = s3t[s3t.правило.str.startswith("EV > 0 (наше)")]["S3 итого, тыс ₸"].iloc[0] / 1e3
     stt = s3[s3.правило.str.startswith("стартер")]["S3 итого, тыс ₸"].iloc[0] / 1e3
-    D["kpi"] = {"err": v5["err"], "err_st": st["err"], "s3": r(ours, 1), "s3_st": r(stt, 1),
+    ours_row = s3t[s3t.правило.str.startswith("EV > 0 (наше)")].iloc[0]
+    st_row = s3[s3.правило.str.startswith("стартер")].iloc[0]
+    new_ids = plan[plan.action == "new"].outlet_id
+    new_ka = int(new_ids.isin(outl[outl.is_key_account == 1].outlet_id).sum())
+    D["kpi"] = {"n_ours": int(ours_row["постановок"]), "fail": int(ours_row["провалов партии"]), "fail_st": int(st_row["провалов партии"]),
+                "new_ka": new_ka, "fin": v5["title"], "fin_k": v5["k"], "holdout": None,
+                "err": v5["err"], "err_st": st["err"], "s3": r(ours, 1), "s3_st": r(stt, 1),
                 "plan_new": int(tot.loc["new", "n"]), "plan_cur": int(tot.loc["current", "n"])}
     print(f"данные собраны за {time.time() - t0:.0f} с")
     return D
