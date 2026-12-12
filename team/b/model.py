@@ -18,7 +18,7 @@ from base_clean import load_clean  # noqa: E402
 from folds import N_FOLDS, add_folds  # noqa: E402
 
 
-def make_features(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def make_features(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[tuple[str, str], float]]:
     outlets = pd.read_csv(data_dir / "outlets.csv", encoding="utf-8-sig")
     skus = pd.read_csv(data_dir / "skus.csv", encoding="utf-8-sig")
     reps = pd.read_csv(data_dir / "reps.csv", encoding="utf-8-sig")
@@ -26,11 +26,32 @@ def make_features(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
     test = pd.read_csv(data_dir / "test_pairs.csv", encoding="utf-8-sig")
 
     shipments, clean_outlets = load_clean(data_dir)
-    shipments = shipments[shipments["is_sale"]].copy()
+    shipments = shipments[shipments["is_sale"]].copy().merge(clean_outlets[["outlet_id", "type"]], on="outlet_id", how="left")
     shipments["month"] = pd.to_datetime(shipments["date"], errors="coerce").dt.to_period("M").astype(str)
     sku_group = skus.set_index("sku_id")["group"]
     shipments["group"] = shipments["sku_id"].map(sku_group)
     monthly = shipments.groupby(["outlet_id", "sku_id", "month"], as_index=False)["units"].sum()
+    # ARIMA(1,1,0) trend multiplier on monthly segment demand per outlet.
+    # It is only a prior adjustment: new pairs have no local time series.
+    month_index = pd.period_range("2025-12", "2026-11", freq="M").astype(str).tolist()
+    type_counts = clean_outlets.groupby("type")["outlet_id"].nunique().to_dict()
+    market_monthly = shipments.groupby(["month", "sku_id", "type"], as_index=False)["units"].sum()
+    arima_factors: dict[tuple[str, str], float] = {}
+    for sku_id in skus["sku_id"].astype(str):
+        for outlet_type in sorted(clean_outlets["type"].dropna().astype(str).unique()):
+            segment = market_monthly[(market_monthly["sku_id"].astype(str) == sku_id) & (market_monthly["type"].astype(str) == outlet_type)]
+            series = segment.set_index("month")["units"].reindex(month_index, fill_value=0).to_numpy(dtype=float)
+            rate = series / max(1, int(type_counts.get(outlet_type, 0)))
+            if int((rate > 0).sum()) < 6 or float(rate.mean()) <= 0:
+                arima_factors[(sku_id, outlet_type)] = 1.0
+                continue
+            z = np.log1p(rate)
+            delta = np.diff(z)
+            phi = float(np.dot(delta[1:], delta[:-1]) / (np.dot(delta[:-1], delta[:-1]) + 1e-6)) if len(delta) > 1 else 0.0
+            phi = float(np.clip(phi, -0.7, 0.7))
+            one_step = max(0.0, float(np.expm1(z[-1] + phi * delta[-1])))
+            raw_ratio = one_step / float(rate.mean())
+            arima_factors[(sku_id, outlet_type)] = float(np.clip(1.0 + 0.4 * (raw_ratio - 1.0), 0.7, 1.3))
     sku_rates = monthly.groupby(["outlet_id", "sku_id"], as_index=False)["units"].sum()
     sku_rates["profile_sku_rate"] = sku_rates["units"] / 12.0
     sku_profile = sku_rates.pivot(index="outlet_id", columns="sku_id", values="profile_sku_rate").fillna(0)
@@ -83,7 +104,7 @@ def make_features(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
     numeric_frame = x[numeric].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
     numeric_frame = numeric_frame.fillna(numeric_frame.median()).fillna(0).astype(np.float32)
     features = pd.concat([numeric_frame, encoded], axis=1)
-    return features, val, test, reps
+    return features, val, test, reps, arima_factors
 
 
 def quantile_bins(features: pd.DataFrame, max_bins: int = 12) -> np.ndarray:
@@ -100,11 +121,11 @@ def quantile_bins(features: pd.DataFrame, max_bins: int = 12) -> np.ndarray:
     return arr
 
 
-def fit_boosted_stumps(x: np.ndarray, y: np.ndarray, rounds: int = 80, learning_rate: float = 0.06) -> tuple[float, list[tuple[int, int, float, float]]]:
+def fit_boosted_stumps(x: np.ndarray, y: np.ndarray, rounds: int = 80, learning_rate: float = 0.06) -> tuple[float, list[tuple[int, int, float, float, float]]]:
     """Fit additive depth-1 trees to log demand using histogram split search."""
     base = float(np.mean(y))
     pred = np.full(len(y), base, dtype=np.float64)
-    trees: list[tuple[int, int, float, float]] = []
+    trees: list[tuple[int, int, float, float, float]] = []
     n_bins = int(x.max()) + 1
     for _ in range(rounds):
         residual = y - pred
@@ -123,24 +144,67 @@ def fit_boosted_stumps(x: np.ndarray, y: np.ndarray, rounds: int = 80, learning_
             k = int(np.argmax(gain))
             if gain[k] > best_gain:
                 best_gain = float(gain[k])
-                best = (j, k, float(left_sum[k] / left_n[k]), float(right_sum[k] / right_n[k]))
+                best = (j, k, float(left_sum[k] / left_n[k]), float(right_sum[k] / right_n[k]), float(gain[k]))
         if best is None or best_gain < 1e-8:
             break
-        j, cut, left_value, right_value = best
+        j, cut, left_value, right_value, gain_value = best
         left = x[:, j] <= cut
         lv, rv = learning_rate * left_value, learning_rate * right_value
         pred[left] += lv
         pred[~left] += rv
-        trees.append((j, cut, lv, rv))
+        trees.append((j, cut, lv, rv, gain_value))
     return base, trees
 
 
-def predict_boosted_stumps(x: np.ndarray, model: tuple[float, list[tuple[int, int, float, float]]]) -> np.ndarray:
+def predict_boosted_stumps(x: np.ndarray, model: tuple[float, list[tuple[int, int, float, float, float]]]) -> np.ndarray:
     base, trees = model
     pred = np.full(len(x), base, dtype=np.float64)
-    for j, cut, left, right in trees:
+    for j, cut, left, right, _gain in trees:
         pred += np.where(x[:, j] <= cut, left, right)
     return np.maximum(0.0, np.expm1(pred))
+
+
+def distance_features(frame: pd.DataFrame) -> np.ndarray:
+    """Robustly scale continuous features while keeping one-hot mismatches binary."""
+    x = frame.to_numpy(dtype=np.float32).copy()
+    numeric = {"area_m2_imp", "checkouts_imp", "is_new_outlet", "is_key_account", "price_kzt", "weight_kg", "min_pack", "log_price", "log_pack", "profile_total_rate", "profile_sku_count", "target_group_history", "target_sku_history"}
+    for j, name in enumerate(frame.columns):
+        if name in numeric or name.startswith("profile_"):
+            col = x[:, j]
+            med = float(np.median(col))
+            q25, q75 = np.quantile(col, [0.25, 0.75])
+            scale = float(q75 - q25)
+            if scale <= 1e-6:
+                scale = float(np.std(col)) or 1.0
+            x[:, j] = np.clip((col - med) / scale, -4, 4)
+    # Remove constant dimensions so a large block of shared zeroes does not
+    # dilute distances between stores.
+    keep = np.std(x, axis=0) > 1e-6
+    return x[:, keep]
+
+
+def predict_nearest_outlets(train_x: np.ndarray, train_y: np.ndarray, train_sku: pd.Series,
+                            query_x: np.ndarray, query_sku: pd.Series, k: int = 10,
+                            temperature: float = 0.45) -> np.ndarray:
+    """Same-SKU nearest outlet transfer in log-demand space."""
+    result = np.zeros(len(query_sku), dtype=float)
+    train_sku = train_sku.astype(str).to_numpy()
+    query_sku = query_sku.astype(str).to_numpy()
+    train_log = np.log1p(np.maximum(train_y, 0))
+    for sku in sorted(set(query_sku)):
+        qi = np.flatnonzero(query_sku == sku)
+        ti = np.flatnonzero(train_sku == sku)
+        if not len(ti):
+            continue
+        delta = query_x[qi, None, :] - train_x[None, ti, :]
+        distances = np.sqrt(np.mean(delta * delta, axis=2))
+        order = np.argsort(distances, axis=1, kind="stable")[:, :min(k, len(ti))]
+        nearest_dist = np.take_along_axis(distances, order, axis=1)
+        labels = train_log[ti][order]
+        weights = np.exp(-(nearest_dist - nearest_dist[:, :1]) / max(temperature, 1e-6))
+        log_pred = (weights * labels).sum(axis=1) / weights.sum(axis=1)
+        result[qi] = np.maximum(0.0, np.expm1(log_pred))
+    return result
 
 
 def predict_segment_prior(train: pd.DataFrame, y: np.ndarray, query: pd.DataFrame) -> np.ndarray:
@@ -168,39 +232,81 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=0.06)
     args = parser.parse_args()
 
-    features, val, test, _ = make_features(args.data)
+    features, val, test, _, arima_factors = make_features(args.data)
     bins = quantile_bins(features)
+    neighbor_features = distance_features(features)
     n_val = len(val)
     target = pd.to_numeric(val["units_per_month"], errors="raise").to_numpy(dtype=float)
     val_x, test_x = bins[:n_val], bins[n_val:]
-    val_info = val.merge(pd.read_csv(args.data / "outlets.csv", encoding="utf-8-sig")[["outlet_id", "type"]], on="outlet_id")
+    val_info = val.merge(pd.read_csv(args.data / "outlets.csv", encoding="utf-8-sig")[["outlet_id", "type", "rep_id"]], on="outlet_id")
     val_info = val_info.merge(pd.read_csv(args.data / "skus.csv", encoding="utf-8-sig")[["sku_id", "group"]], on="sku_id")
-    oof_boost = np.zeros(n_val, dtype=float)
-    oof_blend = np.zeros(n_val, dtype=float)
+    val_info["arima_factor"] = [arima_factors.get((str(s), str(t)), 1.0) for s, t in zip(val_info["sku_id"], val_info["type"])]
+    models = {name: np.zeros(n_val, dtype=float) for name in ("boost", "prior", "blend", "arima_prior", "arima_blend", "arima_light_mix", "neighbors", "neighbor_blend")}
+    importance = np.zeros(features.shape[1], dtype=float)
     for fold in range(N_FOLDS):
         hold = val["fold"].to_numpy() == fold
         train_mask = ~hold
         model = fit_boosted_stumps(val_x[train_mask], np.log1p(target[train_mask]), args.rounds, args.learning_rate)
         boost = predict_boosted_stumps(val_x[hold], model)
         prior = predict_segment_prior(val_info.loc[train_mask], target[train_mask], val_info.loc[hold])
-        oof_boost[hold] = boost
-        oof_blend[hold] = 0.65 * boost + 0.35 * prior
+        neighbors = predict_nearest_outlets(
+            neighbor_features[:n_val][train_mask], target[train_mask], val["sku_id"].loc[train_mask],
+            neighbor_features[:n_val][hold], val["sku_id"].loc[hold],
+        )
+        factor = val_info.loc[hold, "arima_factor"].to_numpy(dtype=float)
+        arima_prior = prior * factor
+        models["boost"][hold] = boost
+        models["prior"][hold] = prior
+        models["blend"][hold] = 0.65 * boost + 0.35 * prior
+        models["arima_prior"][hold] = arima_prior
+        models["arima_blend"][hold] = 0.65 * boost + 0.35 * arima_prior
+        models["arima_light_mix"][hold] = 0.65 * boost + 0.25 * prior + 0.10 * arima_prior
+        models["neighbors"][hold] = neighbors
+        models["neighbor_blend"][hold] = 0.50 * boost + 0.25 * prior + 0.25 * neighbors
+        for j, _cut, _left, _right, gain in model[1]:
+            importance[j] += gain
         print(f"fold={fold} train={int(train_mask.sum())} holdout={int(hold.sum())} trees={len(model[1])}", flush=True)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": oof_blend}).to_csv(args.out, index=False)
-    boost_path = args.out.with_name("oof_boost.csv")
-    pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": oof_boost}).to_csv(boost_path, index=False)
+    out_names = {"blend": "oof_blend.csv", "boost": "oof_boost.csv", "prior": "oof_prior.csv", "arima_prior": "oof_arima.csv", "arima_blend": "oof_arima_blend.csv", "arima_light_mix": "oof_arima_light_mix.csv", "neighbors": "oof_neighbors.csv", "neighbor_blend": args.out.name}
+    for name, values in models.items():
+        pd.DataFrame({"outlet_id": val["outlet_id"], "sku_id": val["sku_id"], "pred": values}).to_csv(args.out.with_name(out_names[name]), index=False)
+    comparison = val_info[["outlet_id", "sku_id", "fold", "type", "group", "rep_id", "units_per_month", "arima_factor"]].copy()
+    for name, values in models.items():
+        comparison["pred_" + name] = values
+    comparison.to_csv(args.out.with_name("oof_comparison.csv"), index=False)
+    importance_rows = pd.DataFrame({"feature": features.columns, "gain": importance / N_FOLDS})
+    importance_rows = importance_rows.sort_values("gain", ascending=False)
+    importance_rows.to_csv(args.out.with_name("feature_importance.csv"), index=False)
 
     if args.test_out:
         full = pd.concat([val_info, test.merge(pd.read_csv(args.data / "outlets.csv", encoding="utf-8-sig")[["outlet_id", "type"]], on="outlet_id").merge(pd.read_csv(args.data / "skus.csv", encoding="utf-8-sig")[["sku_id", "group"]], on="sku_id")], ignore_index=True)
+        full["arima_factor"] = [arima_factors.get((str(s), str(t)), 1.0) for s, t in zip(full["sku_id"], full["type"])]
         final_model = fit_boosted_stumps(val_x, np.log1p(target), args.rounds, args.learning_rate)
         test_pred = predict_boosted_stumps(test_x, final_model)
         test_prior = predict_segment_prior(val_info, target, full.iloc[n_val:])
-        blended = 0.65 * test_pred + 0.35 * test_prior
+        test_arima_prior = test_prior * full.iloc[n_val:]["arima_factor"].to_numpy(dtype=float)
+        test_neighbors = predict_nearest_outlets(
+            neighbor_features[:n_val], target, val["sku_id"], neighbor_features[n_val:], test["sku_id"],
+        )
+        test_models = {
+            "boost": test_pred,
+            "prior": test_prior,
+            "blend": 0.65 * test_pred + 0.35 * test_prior,
+            "arima_prior": test_arima_prior,
+            "arima_blend": 0.65 * test_pred + 0.35 * test_arima_prior,
+            "arima_light_mix": 0.65 * test_pred + 0.25 * test_prior + 0.10 * test_arima_prior,
+            "neighbors": test_neighbors,
+            "neighbor_blend": 0.50 * test_pred + 0.25 * test_prior + 0.25 * test_neighbors,
+        }
         args.test_out.parent.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame({"outlet_id": test["outlet_id"], "sku_id": test["sku_id"], "pred": blended}).to_csv(args.test_out, index=False)
-    print(f"wrote {len(val)} OOF predictions to {args.out}; standalone booster: {boost_path}")
+        test_compare = test[["outlet_id", "sku_id"]].copy()
+        for name, values in test_models.items():
+            test_compare["pred_" + name] = values
+        test_compare.to_csv(args.test_out.with_name("forecast_comparison.csv"), index=False)
+        pd.DataFrame({"outlet_id": test["outlet_id"], "sku_id": test["sku_id"], "pred": test_models["neighbor_blend"]}).to_csv(args.test_out, index=False)
+        pd.DataFrame({"outlet_id": test["outlet_id"], "sku_id": test["sku_id"], "pred": test_models["arima_blend"]}).to_csv(args.test_out.with_name("forecast_arima_blend.csv"), index=False)
+    print(f"wrote {len(val)} OOF predictions per model to {args.out.parent}; model comparison: {args.out.with_name('oof_comparison.csv')}")
 
 
 if __name__ == "__main__":
