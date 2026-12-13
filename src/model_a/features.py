@@ -1,7 +1,7 @@
 """Team A feature layer: data audit, outlet capacity, SKU shares (no val labels used here).
 
 Everything in this module is computed from the cleaned shipment history only
-(team/common/base_clean.load_clean) plus outlet/SKU reference tables. Labels from
+(src/common/base_clean.load_clean) plus outlet/SKU reference tables. Labels from
 val_pairs are never read here, so these features are safe to use in every OOF fold.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "team" / "common"))
+sys.path.insert(0, str(ROOT / "src" / "common"))
 from base_clean import HIST_END, load_clean  # noqa: E402
 
 DAYS_PER_MONTH = 30.44

@@ -1,15 +1,15 @@
 """В · «Решения ТП»: прогноз units_per_month для новой постановки через похожие точки.
 
-  python team/c/run_c.py --data data            # ~2–3 мин, seed фиксирован
+  python src/model_v/run_c.py --data data            # ~2–3 мин, seed фиксирован
 
 Пишет:
-  team/c/review/oof.csv            OOF финального варианта (FINAL_VARIANT) (5 фолдов по магазинам, team/common/folds.py)
-  team/c/review/oof_<вариант>.csv  OOF каждого варианта — для evaluate.py
-  team/c/review/*.csv              разрезы ошибок, промахи, перекос выбора, однородность категорий
-  team/c/submission/forecast.csv   4 000 test-пар (модель на всех 2 000 val)
-  team/c/submission/categories.csv outlet_id, sku_id, category (все 3000 × 40) + categories_desc.csv
-  team/c/submission/plan.csv       rep_id, outlet_id, sku_id, action, units, amount_kzt, kg, reason
-  team/c/submission/supervisor_summary.csv  сводка по супервайзерам
+  src/model_v/review/oof.csv            OOF финального варианта (FINAL_VARIANT) (5 фолдов по магазинам, src/common/folds.py)
+  src/model_v/review/oof_<вариант>.csv  OOF каждого варианта — для evaluate.py
+  src/model_v/review/*.csv              разрезы ошибок, промахи, перекос выбора, однородность категорий
+  src/model_v/submission/forecast.csv   4 000 test-пар (модель на всех 2 000 val)
+  src/model_v/submission/categories.csv outlet_id, sku_id, category (все 3000 × 40) + categories_desc.csv
+  src/model_v/submission/plan.csv       rep_id, outlet_id, sku_id, action, units, amount_kzt, kg, reason
+  src/model_v/submission/supervisor_summary.csv  сводка по супервайзерам
 
 Правило OOF: признаки строятся только из истории отгрузок (ответов val там нет); всё, что учится
 на ответах val (калибровка сдвига, ridge, бустинг), для части k учится на остальных четырёх частях.
@@ -200,7 +200,7 @@ def category_error(cat_val: np.ndarray, sku: np.ndarray, grp: np.ndarray, ly: np
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, required=True, help="папка с CSV кейса")
-    ap.add_argument("--out", type=Path, default=HERE, help="куда писать review/ и submission/ (по умолчанию team/c)")
+    ap.add_argument("--out", type=Path, default=HERE, help="куда писать review/ и submission/ (по умолчанию src/model_v)")
     a = ap.parse_args()
     run(a.data, a.out)
 

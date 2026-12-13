@@ -2,3 +2,8 @@
 __pycache__/
 *.py[cod]
 visualization/index.html
+
+# outputs of the models
+src/*/review/
+src/*/submission/
+data/processed/

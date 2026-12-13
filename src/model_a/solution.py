@@ -1,10 +1,10 @@
 """Team A — capacity × share forecast of new placements, batch risk and rep plan.
 
-  python team/a/solution.py --data data
+  python src/model_a/solution.py --data data
 
-One data path, CPU only, seed 42. Writes (all under team/a/):
+One data path, CPU only, seed 42. Writes (all under src/model_a/):
   review/oof.csv               outlet_id,sku_id,fold,units_per_month  (selected model, OOF, not rounded)
-  review/oof_pred_<model>.csv  outlet_id,sku_id,pred  (format of team/common/evaluate.py)
+  review/oof_pred_<model>.csv  outlet_id,sku_id,pred  (format of src/common/evaluate.py)
   review/*.csv, review/report.md, review/run_info.json
   submission/forecast.csv, categories.csv, plan.csv, pair_risk.csv, capacity.csv
 
@@ -27,9 +27,9 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "team" / "common"))
+sys.path.insert(0, str(ROOT / "src" / "common"))
 import features as fe  # noqa: E402
 from base_clean import HIST_END  # noqa: E402
 from factorization import HistoryMF, choose_mf  # noqa: E402
@@ -167,7 +167,7 @@ def lognormal_risk(pred_log, min_pack, sigma):
 
 # --------------------------------------------------------------------------- starter
 def starter_clean(F: dict, pairs: pd.DataFrame) -> np.ndarray:
-    """Starter logic (team/common/starter_clean.py) on cleaned units — reproduced, no val answers."""
+    """Starter logic (src/common/starter_clean.py) on cleaned units — reproduced, no val answers."""
     ship = F["ship"]
     ship = ship[~ship["is_dup"]]
     sales = ship[(ship["doc_type"] == "отгрузка") & (ship["units"] > 0)]
@@ -453,7 +453,7 @@ def run(data: Path, out_dir: Path) -> None:
 
     oof["starter_clean"] = starter_clean(F, v)
 
-    # ---- comparison (same metric as team/common/evaluate.py)
+    # ---- comparison (same metric as src/common/evaluate.py)
     comp = pd.DataFrame([{"модель": n, **metric_row(p, y), **batch_risk_eval(p, y, pack)} for n, p in oof.items()])
     comp = comp.sort_values("MAE_log1p").reset_index(drop=True)
     comp.to_csv(review / "model_comparison.csv", index=False, encoding="utf-8")
