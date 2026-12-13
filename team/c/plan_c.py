@@ -42,13 +42,14 @@ def value_stats(m: np.ndarray, group: np.ndarray, pack: np.ndarray, uprice: np.n
             fail = 2 * Y < pack[ch, None]
             ey[ch] = Y.mean(1)
             pf[ch] = fail.mean(1)
-            ev[ch] = np.where(fail, -pack[ch, None], 2 * Y).mean(1) * uprice[ch]
+            # правило организаторов: успех (2y ≥ партии) → продажи за МЕСЯЦ y·цена; провал → −стоимость партии
+            ev[ch] = np.where(fail, -pack[ch, None], Y).mean(1) * uprice[ch]
     return ey, pf, ev
 
 
 def s3_realized(y, pack, uprice):
     ok = 2 * y >= pack
-    return np.where(ok, 2 * y * uprice, -pack * uprice), ok
+    return np.where(ok, y * uprice, -pack * uprice), ok
 
 
 def starter_pred(ship: pd.DataFrame, out: pd.DataFrame, pairs: pd.DataFrame) -> np.ndarray:
@@ -139,7 +140,7 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     resid = ly - oof_log
     v = val.assign(y=val["units_per_month"], group=vg, rep_id=val["outlet_id"].map(o["rep_id"]),
                    pack=val["sku_id"].map(sk["min_pack"]).astype(float),
-                   uprice=val["sku_id"].map(sk["price_kzt"]) * val["outlet_id"].map(disc_out).fillna(DISC_DEFAULT),
+                   uprice=val["sku_id"].map(sk["price_kzt"]),
                    pred_med=np.expm1(oof_log).clip(0))
     v["starter"] = starter_pred(ship, out, val)
     sims = []
@@ -182,7 +183,7 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     kk["rep_id"] = kk["outlet_id"].map(o["rep_id"])
     kk["price"] = kk["sku_id"].map(sk["price_kzt"])
     kk["w_kg"] = kk["sku_id"].map(sk["weight_kg"])
-    kk["disc"] = disc_pair.reindex(pd.MultiIndex.from_frame(kk[["outlet_id", "sku_id"]])).fillna(DISC_DEFAULT).to_numpy()
+    kk["disc"] = 1.0  # организаторы проверяют amount_kzt = units × цена (без скидки)
     # следующий месяц: темп × сезонный уровень последнего месяца (ноябрь) — «как берут сейчас».
     # индекс декабря 2025 не берём: за один год праздник и тренд стоящих пар не разделить
     nov = sidx.loc[pd.Period("2026-11", "M")]
@@ -211,7 +212,7 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     c["pack"] = c["sku_id"].map(sk["min_pack"]).astype(float)
     c["price"] = c["sku_id"].map(sk["price_kzt"])
     c["w_kg"] = c["sku_id"].map(sk["weight_kg"])
-    c["disc"] = c["outlet_id"].map(disc_out).fillna(DISC_DEFAULT)
+    c["disc"] = 1.0
     c["rep_id"] = c["outlet_id"].map(o["rep_id"])
     c["rule_u"] = np.expm1(rule_log.reindex(ci).to_numpy())
     c["pen"] = pen.reindex(ci).to_numpy()
@@ -242,9 +243,9 @@ def build_plan(D: dict, grid_pred: pd.Series, oof_log: np.ndarray, ly: np.ndarra
     parts = []
     for d in (cur, new, dna, dnb):
         d = d.copy()
-        d["amount_kzt"] = (d["units"] * d["price"] * d["disc"]).round(0)
-        d["kg"] = (d["units"] * d["w_kg"]).round(2)
         d["units"] = d["units"].round(1)
+        d["amount_kzt"] = (d["units"] * d["price"]).round(0)  # = units × цена, как проверяют организаторы
+        d["kg"] = (d["units"] * d["w_kg"]).round(3)
         parts.append(d)
     plan = pd.concat([p[cols] for p in parts], ignore_index=True)
     plan = plan.sort_values(["rep_id", "action", "amount_kzt"], ascending=[True, True, False]).reset_index(drop=True)
