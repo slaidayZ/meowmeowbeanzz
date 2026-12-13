@@ -1,0 +1,13 @@
+rule,dimension,segment,n_pairs,flagged_pairs,flagged_actually_weak,flagged_but_viable,flagged_with_positive_units,flagged_positive_but_weak,weak_pack_precision,share_of_viable_pairs_flagged,actually_weak_pairs
+exclude_over_25pct,overall,all,2000,1595,1073,522,1541,1019,0.672727272727,0.58,1100
+exclude_over_25pct,group,Импульс,400,306,209,97,305,208,0.683006535948,0.51871657754,213
+exclude_over_25pct,group,Корма для животных,400,365,249,116,332,216,0.682191780822,0.794520547945,254
+exclude_over_25pct,group,Напитки и энергетики,400,250,167,83,247,164,0.668,0.364035087719,172
+exclude_over_25pct,group,Снеки,400,340,233,107,337,230,0.685294117647,0.664596273292,239
+exclude_over_25pct,group,Шоколад плиточный,400,334,215,119,320,201,0.64371257485,0.668539325843,222
+do_not_sell_at_70pct,overall,all,2000,790,679,111,749,638,0.859493670886,0.123333333333,1100
+do_not_sell_at_70pct,group,Импульс,400,156,135,21,155,134,0.865384615385,0.112299465241,213
+do_not_sell_at_70pct,group,Корма для животных,400,198,171,27,175,148,0.863636363636,0.184931506849,254
+do_not_sell_at_70pct,group,Напитки и энергетики,400,131,112,19,128,109,0.854961832061,0.0833333333333,172
+do_not_sell_at_70pct,group,Снеки,400,173,146,27,170,143,0.843930635838,0.167701863354,239
+do_not_sell_at_70pct,group,Шоколад плиточный,400,132,115,17,121,104,0.871212121212,0.0955056179775,222

@@ -1,0 +1,22 @@
+{
+  "draws": 3000,
+  "warning": "Conditional on fixed predictions, ignores repeated model/feature/group-route selection on shared labels. Not an independent test.",
+  "results": {
+    "original": {
+      "delta": -0.007476907867383092,
+      "conditional_interval_95": [
+        -0.011691613346920633,
+        -0.003359648998402798
+      ],
+      "outlets": 293
+    },
+    "alternate": {
+      "delta": -0.007989093315448925,
+      "conditional_interval_95": [
+        -0.01261702926561074,
+        -0.003378724747205428
+      ],
+      "outlets": 293
+    }
+  }
+}

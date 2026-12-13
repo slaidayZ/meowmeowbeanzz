@@ -1,0 +1,157 @@
+{
+  "reviewed": 93,
+  "decisions": {
+    "keep": 77,
+    "pilot_and_verify": 14,
+    "propose_swap": 2
+  },
+  "proposed_swaps": [
+    {
+      "old_index": 546,
+      "new_index": 517,
+      "rep_id": "R11",
+      "old_outlet_id": "O2958",
+      "old_sku_id": "S39",
+      "old_name": "Корм для кошек премиум 85 г",
+      "new_outlet_id": "O2900",
+      "new_sku_id": "S27",
+      "new_name": "Чипсы 70 г",
+      "base_utility_loss_pct": 0.4699062326640524,
+      "worst_utility_gain_pct": 65.97043692576645,
+      "nonbase_scenarios_won": 8,
+      "old_selected_scenarios": 1,
+      "new_selected_scenarios": 4,
+      "old_base_expected_revenue_kzt": 45945.91879876735,
+      "new_base_expected_revenue_kzt": 44941.510687431306,
+      "old_worst_expected_utility_kzt": 18954.6150892358,
+      "new_worst_expected_utility_kzt": 31459.05748120191,
+      "new_max_empirical_risk": 0.0,
+      "new_group_other_skus": 5,
+      "new_group_shipment_rows": 245,
+      "new_history_days": 364,
+      "new_group_trusted_unit_share": 0.8447492995845812
+    },
+    {
+      "old_index": 261,
+      "new_index": 372,
+      "rep_id": "R14",
+      "old_outlet_id": "O1389",
+      "old_sku_id": "S38",
+      "old_name": "Лакомство для кошек 60 г",
+      "new_outlet_id": "O2055",
+      "new_sku_id": "S19",
+      "new_name": "Энергетик 0,45 л",
+      "base_utility_loss_pct": 0.9912145621446933,
+      "worst_utility_gain_pct": 42.1604014408284,
+      "nonbase_scenarios_won": 6,
+      "old_selected_scenarios": 3,
+      "new_selected_scenarios": 6,
+      "old_base_expected_revenue_kzt": 59314.550743617925,
+      "new_base_expected_revenue_kzt": 58707.07039468896,
+      "old_worst_expected_utility_kzt": 28907.451624907848,
+      "new_worst_expected_utility_kzt": 41094.94927628227,
+      "new_max_empirical_risk": 0.0,
+      "new_group_other_skus": 6,
+      "new_group_shipment_rows": 77,
+      "new_history_days": 364,
+      "new_group_trusted_unit_share": 1.0
+    }
+  ],
+  "analyst_thresholds": {
+    "max_base_loss": 0.05,
+    "min_worst_case_gain": 0.1,
+    "min_nonbase_scenarios_won": 6,
+    "max_empirical_pack_risk": 0.25
+  },
+  "comparison": [
+    {
+      "scenario": "base",
+      "description": "Без снижения",
+      "original_expected_utility_kzt": 65293609.53394925,
+      "proposed_expected_utility_kzt": 65292809.61515923,
+      "utility_change_kzt": -799.9187900200486,
+      "original_expected_revenue_kzt": 65312134.3284987,
+      "proposed_expected_revenue_kzt": 65310522.440038435
+    },
+    {
+      "scenario": "all_20",
+      "description": "Все объёмы −20%",
+      "original_expected_utility_kzt": 52218951.537750795,
+      "proposed_expected_utility_kzt": 52218837.17954871,
+      "utility_change_kzt": -114.35820208489895,
+      "original_expected_revenue_kzt": 52249707.46279896,
+      "proposed_expected_revenue_kzt": 52248417.95203075
+    },
+    {
+      "scenario": "all_30",
+      "description": "Все объёмы −30%",
+      "original_expected_utility_kzt": 45677518.70632124,
+      "proposed_expected_utility_kzt": 45678092.62776913,
+      "utility_change_kzt": 573.9214478880167,
+      "original_expected_revenue_kzt": 45718494.02994909,
+      "proposed_expected_revenue_kzt": 45717365.7080269
+    },
+    {
+      "scenario": "networks_20",
+      "description": "Только сети −20%",
+      "original_expected_utility_kzt": 54741229.38015412,
+      "proposed_expected_utility_kzt": 54752856.43603097,
+      "utility_change_kzt": 11627.055876851082,
+      "original_expected_revenue_kzt": 54764950.68341834,
+      "proposed_expected_revenue_kzt": 54775402.586729065
+    },
+    {
+      "scenario": "networks_30",
+      "description": "Только сети −30%",
+      "original_expected_utility_kzt": 49463838.260603175,
+      "proposed_expected_utility_kzt": 49482024.303169474,
+      "utility_change_kzt": 18186.04256629944,
+      "original_expected_revenue_kzt": 49491358.860878155,
+      "proposed_expected_revenue_kzt": 49507842.660074376
+    },
+    {
+      "scenario": "pets_20",
+      "description": "Только корма −20%",
+      "original_expected_utility_kzt": 57586254.239598334,
+      "proposed_expected_utility_kzt": 57606869.597612664,
+      "utility_change_kzt": 20615.358014330268,
+      "original_expected_revenue_kzt": 57612552.68432923,
+      "proposed_expected_revenue_kzt": 57631992.88977744
+    },
+    {
+      "scenario": "pets_30",
+      "description": "Только корма −30%",
+      "original_expected_utility_kzt": 53730477.47574659,
+      "proposed_expected_utility_kzt": 53762145.97151913,
+      "utility_change_kzt": 31668.49577254057,
+      "original_expected_revenue_kzt": 53762761.86224449,
+      "proposed_expected_revenue_kzt": 53792728.11464694
+    },
+    {
+      "scenario": "networks_pets_20",
+      "description": "Сети и корма −20% каждый",
+      "original_expected_utility_kzt": 48382796.26625267,
+      "proposed_expected_utility_kzt": 48412251.07984153,
+      "utility_change_kzt": 29454.8135888651,
+      "original_expected_revenue_kzt": 48415521.43112274,
+      "proposed_expected_revenue_kzt": 48442815.00956026
+    },
+    {
+      "scenario": "networks_pets_30",
+      "description": "Сети и корма −30% каждый",
+      "original_expected_utility_kzt": 40930579.5799631,
+      "proposed_expected_utility_kzt": 40972883.641124845,
+      "utility_change_kzt": 42304.061161741614,
+      "original_expected_revenue_kzt": 40979829.27634016,
+      "proposed_expected_revenue_kzt": 41018417.774140276
+    }
+  ],
+  "submission_unchanged": true,
+  "submission_sha256": {
+    "plan.csv": "0fb32fc38b081cf665490c7d41e7f50742c5bf680fe58b7c289d642a50eed6cf",
+    "forecast.csv": "7bd02a2122dbfbf029e1552567d5e49c2d6a4501b2570a4020e1cdadd9022028",
+    "categories.csv": "50f8cebe5f35024753a5d1c7621d0157405f52b28e078349cee2707dbec81bff",
+    "method.md": "1c33bac2c532407edcea7d82020e015f6eb9aef79bad14497fe004b2c343b00b"
+  },
+  "limitations": "Trade-offs use the same model and chosen stress scenarios; no independent evidence of better hidden S3. Pilot sizes are proposed first orders, not replacements for monthly units."
+}

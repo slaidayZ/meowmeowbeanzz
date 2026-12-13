@@ -1,0 +1,12 @@
+{
+  "portable_oof_prediction_reproduced": true,
+  "candidate_forecast_rows": 4000,
+  "candidate_forecast_keys_match": true,
+  "candidate_forecast_finite_nonnegative": true,
+  "saved_models_reloaded_and_matched": true,
+  "batched_features_match_oof": true,
+  "history_focal_quantity_invariance": true,
+  "history_label_column_invariance": true,
+  "future_records_rejected": true,
+  "production_unchanged": true
+}

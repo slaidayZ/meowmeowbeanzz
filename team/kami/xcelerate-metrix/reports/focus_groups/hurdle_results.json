@@ -1,0 +1,71 @@
+{
+  "name": "hurdle",
+  "overall": {
+    "n_pairs": 2000,
+    "n_positive_actual": 1946,
+    "log_mae": 0.5118500469792473,
+    "error_factor": 1.6683749135232357,
+    "wape": 0.5275483057923691,
+    "within_30pct": 0.3329907502569373,
+    "prediction_to_actual": 0.779787535965671,
+    "actual_total": 27630.5,
+    "predicted_total": 21545.919512499473
+  },
+  "groups": {
+    "Импульс": {
+      "n_pairs": 400,
+      "n_positive_actual": 399,
+      "log_mae": 0.4070326770774146,
+      "error_factor": 1.5023531973715938,
+      "wape": 0.4151462316133678,
+      "within_30pct": 0.42355889724310775,
+      "prediction_to_actual": 0.9098580139961776,
+      "actual_total": 5018.5,
+      "predicted_total": 4566.122443239818
+    },
+    "Шоколад плиточный": {
+      "n_pairs": 400,
+      "n_positive_actual": 386,
+      "log_mae": 0.5523487035216774,
+      "error_factor": 1.7373286997450144,
+      "wape": 0.5386551146660616,
+      "within_30pct": 0.25647668393782386,
+      "prediction_to_actual": 0.7542054198472202,
+      "actual_total": 3951.5,
+      "predicted_total": 2980.2427165262907
+    },
+    "Снеки": {
+      "n_pairs": 400,
+      "n_positive_actual": 397,
+      "log_mae": 0.4605026528901053,
+      "error_factor": 1.584870424510723,
+      "wape": 0.5065189904807179,
+      "within_30pct": 0.3602015113350126,
+      "prediction_to_actual": 0.832453428565579,
+      "actual_total": 4389.5,
+      "predicted_total": 3654.054324688609
+    },
+    "Корма для животных": {
+      "n_pairs": 400,
+      "n_positive_actual": 367,
+      "log_mae": 0.6587501923900143,
+      "error_factor": 1.9323757266806798,
+      "wape": 0.6506347336313699,
+      "within_30pct": 0.2615803814713896,
+      "prediction_to_actual": 0.5905803095806538,
+      "actual_total": 8036.0,
+      "predicted_total": 4745.903367790133
+    },
+    "Напитки и энергетики": {
+      "n_pairs": 400,
+      "n_positive_actual": 397,
+      "log_mae": 0.4806160090170249,
+      "error_factor": 1.6170702252833387,
+      "wape": 0.46714524235198474,
+      "within_30pct": 0.35516372795969775,
+      "prediction_to_actual": 0.8980908837617683,
+      "actual_total": 6235.0,
+      "predicted_total": 5599.596660254625
+    }
+  }
+}

@@ -1,0 +1,320 @@
+[
+  {
+    "name": "base_item",
+    "members": [
+      "prediction",
+      "item_money"
+    ],
+    "overall": {
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.5055074588792959,
+      "error_factor": 1.6578265858610772,
+      "wape": 0.5262105620068598,
+      "within_30pct": 0.34018499486125386,
+      "prediction_to_actual": 0.7444839623698216,
+      "actual_total": 27630.5,
+      "predicted_total": 20570.464122259356
+    },
+    "groups": {
+      "Импульс": {
+        "n_pairs": 400,
+        "n_positive_actual": 399,
+        "log_mae": 0.40132301676293397,
+        "error_factor": 1.4937997129246876,
+        "wape": 0.40541048218931225,
+        "within_30pct": 0.43609022556390975,
+        "prediction_to_actual": 0.8982995531902602,
+        "actual_total": 5018.5,
+        "predicted_total": 4508.116307685321
+      },
+      "Шоколад плиточный": {
+        "n_pairs": 400,
+        "n_positive_actual": 386,
+        "log_mae": 0.5491699805715758,
+        "error_factor": 1.7318149810699899,
+        "wape": 0.5416763103219165,
+        "within_30pct": 0.2538860103626943,
+        "prediction_to_actual": 0.7106877686915108,
+        "actual_total": 3951.5,
+        "predicted_total": 2808.2827179845053
+      },
+      "Снеки": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.4469530634718554,
+        "error_factor": 1.563540910382176,
+        "wape": 0.4902240116597401,
+        "within_30pct": 0.36523929471032746,
+        "prediction_to_actual": 0.8259288101611054,
+        "actual_total": 4389.5,
+        "predicted_total": 3625.4145122021723
+      },
+      "Корма для животных": {
+        "n_pairs": 400,
+        "n_positive_actual": 367,
+        "log_mae": 0.6565955095624909,
+        "error_factor": 1.928216552345971,
+        "wape": 0.672087458456726,
+        "within_30pct": 0.2615803814713896,
+        "prediction_to_actual": 0.5194385264523343,
+        "actual_total": 8036.0,
+        "predicted_total": 4174.207998570959
+      },
+      "Напитки и энергетики": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.47349572402762347,
+        "error_factor": 1.6055971187977514,
+        "wape": 0.45096092591623793,
+        "within_30pct": 0.37531486146095716,
+        "prediction_to_actual": 0.8748103585912423,
+        "actual_total": 6235.0,
+        "predicted_total": 5454.442585816396
+      }
+    },
+    "conditional_bootstrap_delta95": [
+      -0.005007231274678828,
+      0.0009103354901182426
+    ]
+  },
+  {
+    "name": "base_history",
+    "members": [
+      "prediction",
+      "history_transfer"
+    ],
+    "overall": {
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.5058257360363224,
+      "error_factor": 1.6583543181717828,
+      "wape": 0.5352591555471445,
+      "within_30pct": 0.33761562178828364,
+      "prediction_to_actual": 0.7596895411747162,
+      "actual_total": 27630.5,
+      "predicted_total": 20990.601867427995
+    },
+    "groups": {
+      "Импульс": {
+        "n_pairs": 400,
+        "n_positive_actual": 399,
+        "log_mae": 0.4031482646783784,
+        "error_factor": 1.4965287575706627,
+        "wape": 0.4133646412684569,
+        "within_30pct": 0.43358395989974935,
+        "prediction_to_actual": 0.9130636830859544,
+        "actual_total": 5018.5,
+        "predicted_total": 4582.210093566862
+      },
+      "Шоколад плиточный": {
+        "n_pairs": 400,
+        "n_positive_actual": 386,
+        "log_mae": 0.5461171844532917,
+        "error_factor": 1.726536164692954,
+        "wape": 0.550156218706433,
+        "within_30pct": 0.2616580310880829,
+        "prediction_to_actual": 0.7120699889841113,
+        "actual_total": 3951.5,
+        "predicted_total": 2813.744561470716
+      },
+      "Снеки": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.4486215346959456,
+        "error_factor": 1.5661518108993429,
+        "wape": 0.49527539814373445,
+        "within_30pct": 0.3677581863979849,
+        "prediction_to_actual": 0.836221935339829,
+        "actual_total": 4389.5,
+        "predicted_total": 3670.5961851741795
+      },
+      "Корма для животных": {
+        "n_pairs": 400,
+        "n_positive_actual": 367,
+        "log_mae": 0.6559760261029723,
+        "error_factor": 1.9270224239949918,
+        "wape": 0.6853783630803381,
+        "within_30pct": 0.26975476839237056,
+        "prediction_to_actual": 0.5375742522576173,
+        "actual_total": 8036.0,
+        "predicted_total": 4319.946691142213
+      },
+      "Напитки и энергетики": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.47526567025102395,
+        "error_factor": 1.6084414557736741,
+        "wape": 0.4585971870177442,
+        "within_30pct": 0.34760705289672544,
+        "prediction_to_actual": 0.8988138470046553,
+        "actual_total": 6235.0,
+        "predicted_total": 5604.104336074026
+      }
+    },
+    "conditional_bootstrap_delta95": [
+      -0.0037683432126628487,
+      0.00024548173235431855
+    ]
+  },
+  {
+    "name": "base_item_huber",
+    "members": [
+      "prediction",
+      "item_money",
+      "smooth_loss"
+    ],
+    "overall": {
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.5051961804582241,
+      "error_factor": 1.657310620527623,
+      "wape": 0.529774795653603,
+      "within_30pct": 0.3391572456320658,
+      "prediction_to_actual": 0.7525830308265589,
+      "actual_total": 27630.5,
+      "predicted_total": 20794.245433253236
+    },
+    "groups": {
+      "Импульс": {
+        "n_pairs": 400,
+        "n_positive_actual": 399,
+        "log_mae": 0.40135691499449794,
+        "error_factor": 1.4938503509515315,
+        "wape": 0.4096316348335088,
+        "within_30pct": 0.43609022556390975,
+        "prediction_to_actual": 0.9056307971645735,
+        "actual_total": 5018.5,
+        "predicted_total": 4544.908155570412
+      },
+      "Шоколад плиточный": {
+        "n_pairs": 400,
+        "n_positive_actual": 386,
+        "log_mae": 0.5447860034902513,
+        "error_factor": 1.7242393616879015,
+        "wape": 0.5361470509244333,
+        "within_30pct": 0.26424870466321243,
+        "prediction_to_actual": 0.7292029189474664,
+        "actual_total": 3951.5,
+        "predicted_total": 2881.4453342209135
+      },
+      "Снеки": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.44952903062161814,
+        "error_factor": 1.56757373238311,
+        "wape": 0.4935996193522365,
+        "within_30pct": 0.36272040302267,
+        "prediction_to_actual": 0.8275704636306822,
+        "actual_total": 4389.5,
+        "predicted_total": 3632.6205501068794
+      },
+      "Корма для животных": {
+        "n_pairs": 400,
+        "n_positive_actual": 367,
+        "log_mae": 0.6555103855791006,
+        "error_factor": 1.9261253331411068,
+        "wape": 0.6785209082395667,
+        "within_30pct": 0.2561307901907357,
+        "prediction_to_actual": 0.5219781457140149,
+        "actual_total": 8036.0,
+        "predicted_total": 4194.616378957824
+      },
+      "Напитки и энергетики": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.47479856760565253,
+        "error_factor": 1.607690323956244,
+        "wape": 0.456194308325135,
+        "within_30pct": 0.3677581863979849,
+        "prediction_to_actual": 0.8886375323812679,
+        "actual_total": 6235.0,
+        "predicted_total": 5540.655014397205
+      }
+    },
+    "conditional_bootstrap_delta95": [
+      -0.005253723244258819,
+      0.0005277753162972339
+    ]
+  },
+  {
+    "name": "base_item_history",
+    "members": [
+      "prediction",
+      "item_money",
+      "history_transfer"
+    ],
+    "overall": {
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.504658107229037,
+      "error_factor": 1.6564191059218505,
+      "wape": 0.529938722154615,
+      "within_30pct": 0.33504624871531347,
+      "prediction_to_actual": 0.7470650914487649,
+      "actual_total": 27630.5,
+      "predicted_total": 20641.7820092751
+    },
+    "groups": {
+      "Импульс": {
+        "n_pairs": 400,
+        "n_positive_actual": 399,
+        "log_mae": 0.4005345415764178,
+        "error_factor": 1.4926223531379066,
+        "wape": 0.4077006760982223,
+        "within_30pct": 0.43107769423558895,
+        "prediction_to_actual": 0.9048397077171036,
+        "actual_total": 5018.5,
+        "predicted_total": 4540.938073178285
+      },
+      "Шоколад плиточный": {
+        "n_pairs": 400,
+        "n_positive_actual": 386,
+        "log_mae": 0.5466467287563997,
+        "error_factor": 1.7274506842010044,
+        "wape": 0.5442802476833002,
+        "within_30pct": 0.25647668393782386,
+        "prediction_to_actual": 0.707944641864426,
+        "actual_total": 3951.5,
+        "predicted_total": 2797.443252327279
+      },
+      "Снеки": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.4469345303557801,
+        "error_factor": 1.5635119333655134,
+        "wape": 0.49169273848622974,
+        "within_30pct": 0.3602015113350126,
+        "prediction_to_actual": 0.827920669503132,
+        "actual_total": 4389.5,
+        "predicted_total": 3634.157778783998
+      },
+      "Корма для животных": {
+        "n_pairs": 400,
+        "n_positive_actual": 367,
+        "log_mae": 0.6558495645705338,
+        "error_factor": 1.926778745194532,
+        "wape": 0.6797465861536515,
+        "within_30pct": 0.2506811989100817,
+        "prediction_to_actual": 0.5175864784689834,
+        "actual_total": 8036.0,
+        "predicted_total": 4159.32494097675
+      },
+      "Напитки и энергетики": {
+        "n_pairs": 400,
+        "n_positive_actual": 397,
+        "log_mae": 0.4733251708860532,
+        "error_factor": 1.6053233025158213,
+        "wape": 0.4530832043075466,
+        "within_30pct": 0.3677581863979849,
+        "prediction_to_actual": 0.883707772896357,
+        "actual_total": 6235.0,
+        "predicted_total": 5509.917964008786
+      }
+    },
+    "conditional_bootstrap_delta95": [
+      -0.005476415144864272,
+      -0.00018816713749575143
+    ]
+  }
+]

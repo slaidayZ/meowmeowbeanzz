@@ -1,0 +1,62 @@
+[
+  {
+    "split": "original",
+    "name": "previous_best",
+    "overall": 0.49817708017324164,
+    "pets": 0.655265085697836
+  },
+  {
+    "split": "original",
+    "name": "production_pet",
+    "overall": 0.4982261401494873,
+    "pets": 0.6555103855790648
+  },
+  {
+    "split": "original",
+    "name": "analog_pet_pair",
+    "overall": 0.49777691357237824,
+    "pets": 0.6532642526935194
+  },
+  {
+    "split": "original",
+    "name": "transfer_pet_pair",
+    "overall": 0.4977146958352253,
+    "pets": 0.6529531640077545
+  },
+  {
+    "split": "original",
+    "name": "pet_three_views",
+    "overall": 0.4975780959136217,
+    "pets": 0.6522701643997365
+  },
+  {
+    "split": "alternate",
+    "name": "previous_best",
+    "overall": 0.49985843327727036,
+    "pets": 0.6681491696431607
+  },
+  {
+    "split": "alternate",
+    "name": "production_pet",
+    "overall": 0.4980921421773127,
+    "pets": 0.6593177141433716
+  },
+  {
+    "split": "alternate",
+    "name": "analog_pet_pair",
+    "overall": 0.49820815091171927,
+    "pets": 0.6598977578154047
+  },
+  {
+    "split": "alternate",
+    "name": "transfer_pet_pair",
+    "overall": 0.49799390074458083,
+    "pets": 0.6588265069797131
+  },
+  {
+    "split": "alternate",
+    "name": "pet_three_views",
+    "overall": 0.49812557192360984,
+    "pets": 0.6594848628748581
+  }
+]

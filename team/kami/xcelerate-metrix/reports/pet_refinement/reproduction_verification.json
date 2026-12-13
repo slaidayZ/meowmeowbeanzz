@@ -1,0 +1,10 @@
+{
+  "portable_hurdle_oof_reproduced": true,
+  "matched_columns": [
+    "smoothed_hurdle",
+    "blend_smoothed_hurdle",
+    "hurdle_zero_probability"
+  ],
+  "validation_pairs": 2000,
+  "relative_tolerance": 1e-12
+}

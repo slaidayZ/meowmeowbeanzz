@@ -1,0 +1,20 @@
+{
+  "draws": 3000,
+  "warning": "Fixed predictions, does not account for selecting hypotheses on the same answers. Not an independent hidden test.",
+  "results": {
+    "original": {
+      "delta": -0.007395676584235989,
+      "conditional_interval95": [
+        -0.010836780758187869,
+        -0.003954510535353053
+      ]
+    },
+    "alternate": {
+      "delta": -0.008008033432314458,
+      "conditional_interval95": [
+        -0.01153637201871761,
+        -0.0045264232154050245
+      ]
+    }
+  }
+}

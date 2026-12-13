@@ -1,0 +1,313 @@
+name,role,kind,source,excludes_target_pair_history,description
+outlet_id,context,text,outlets,False,Идентификатор для связи и планирования; не вход модели
+rep_id,context,text,outlets,False,Идентификатор для связи и планирования; не вход модели
+sku_id,feature,categorical,catalog,False,Категориальный признак из справочника
+type,feature,categorical,catalog,False,Категориальный признак из справочника
+district,feature,categorical,catalog,False,Категориальный признак из справочника
+locality,feature,categorical,catalog,False,Категориальный признак из справочника
+group,feature,categorical,catalog,False,Категориальный признак из справочника
+area_m2,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+checkouts,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+is_key_account,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+price_kzt,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+weight_kg,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+min_pack,feature,numeric,catalog,False,Числовой признак из справочника; пропуск сохраняется
+area_m2_missing,feature,numeric,catalog,False,"1, если area_m2 неизвестно"
+checkouts_missing,feature,numeric,catalog,False,"1, если checkouts неизвестно"
+opening_date_known,feature,numeric,outlets,False,Известна дата недавнего открытия
+known_outlet_age_days,feature,numeric,outlets,False,"Возраст точки, только если дата открытия известна"
+history_exposure_days,feature,numeric,outlets,False,Доступные календарные дни истории с учётом открытия
+short_history,feature,numeric,outlets,False,Короткая доступная история
+min_pack_amount_kzt,feature,numeric,skus,False,Справочная стоимость минимальной партии
+exposure_days_all,feature,numeric,calendar,False,Календарных дней доступно в окне all
+point_other_gross_units_all,feature,numeric,history,True,Другие SKU точки: штуки положительных отгрузок; окно all
+target_group_other_gross_units_all,feature,numeric,history,True,Другие SKU группы целевого товара: штуки положительных отгрузок; окно all
+point_other_net_units_all,feature,numeric,history,True,Другие SKU точки: штуки отгрузок за вычетом возвратов; окно all
+target_group_other_net_units_all,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок за вычетом возвратов; окно all
+point_other_gross_amount_all,feature,numeric,history,True,"Другие SKU точки: сумма положительных отгрузок, тенге; окно all"
+target_group_other_gross_amount_all,feature,numeric,history,True,"Другие SKU группы целевого товара: сумма положительных отгрузок, тенге; окно all"
+point_other_net_amount_all,feature,numeric,history,True,"Другие SKU точки: сумма отгрузок за вычетом возвратов, тенге; окно all"
+point_other_return_units_all,feature,numeric,history,True,"Другие SKU точки: возвращённые штуки, положительное число; окно all"
+point_other_shipment_rows_all,feature,numeric,history,True,Другие SKU точки: число строк положительных отгрузок; окно all
+target_group_other_shipment_rows_all,feature,numeric,history,True,Другие SKU группы целевого товара: число строк положительных отгрузок; окно all
+point_other_return_rows_all,feature,numeric,history,True,Другие SKU точки: число строк возвратов; окно all
+point_other_flagged_rows_all,feature,numeric,history,True,Другие SKU точки: число подозрительных строк отгрузок; окно all
+point_other_trusted_units_all,feature,numeric,history,True,Другие SKU точки: штуки отгрузок без диагностического флага; окно all
+target_group_other_trusted_units_all,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок без диагностического флага; окно all
+point_other_trusted_amount_all,feature,numeric,history,True,Другие SKU точки: тенге отгрузок без диагностического флага; окно all
+point_other_gross_units_per_30d_all,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; point_other, окно all"
+target_group_other_gross_units_per_30d_all,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; target_group_other, окно all"
+exposure_days_recent,feature,numeric,calendar,False,Календарных дней доступно в окне recent
+point_other_gross_units_recent,feature,numeric,history,True,Другие SKU точки: штуки положительных отгрузок; окно recent
+target_group_other_gross_units_recent,feature,numeric,history,True,Другие SKU группы целевого товара: штуки положительных отгрузок; окно recent
+point_other_net_units_recent,feature,numeric,history,True,Другие SKU точки: штуки отгрузок за вычетом возвратов; окно recent
+target_group_other_net_units_recent,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок за вычетом возвратов; окно recent
+point_other_gross_amount_recent,feature,numeric,history,True,"Другие SKU точки: сумма положительных отгрузок, тенге; окно recent"
+target_group_other_gross_amount_recent,feature,numeric,history,True,"Другие SKU группы целевого товара: сумма положительных отгрузок, тенге; окно recent"
+point_other_net_amount_recent,feature,numeric,history,True,"Другие SKU точки: сумма отгрузок за вычетом возвратов, тенге; окно recent"
+point_other_return_units_recent,feature,numeric,history,True,"Другие SKU точки: возвращённые штуки, положительное число; окно recent"
+point_other_shipment_rows_recent,feature,numeric,history,True,Другие SKU точки: число строк положительных отгрузок; окно recent
+target_group_other_shipment_rows_recent,feature,numeric,history,True,Другие SKU группы целевого товара: число строк положительных отгрузок; окно recent
+point_other_return_rows_recent,feature,numeric,history,True,Другие SKU точки: число строк возвратов; окно recent
+point_other_flagged_rows_recent,feature,numeric,history,True,Другие SKU точки: число подозрительных строк отгрузок; окно recent
+point_other_trusted_units_recent,feature,numeric,history,True,Другие SKU точки: штуки отгрузок без диагностического флага; окно recent
+target_group_other_trusted_units_recent,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок без диагностического флага; окно recent
+point_other_trusted_amount_recent,feature,numeric,history,True,Другие SKU точки: тенге отгрузок без диагностического флага; окно recent
+point_other_gross_units_per_30d_recent,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; point_other, окно recent"
+target_group_other_gross_units_per_30d_recent,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; target_group_other, окно recent"
+exposure_days_previous,feature,numeric,calendar,False,Календарных дней доступно в окне previous
+point_other_gross_units_previous,feature,numeric,history,True,Другие SKU точки: штуки положительных отгрузок; окно previous
+target_group_other_gross_units_previous,feature,numeric,history,True,Другие SKU группы целевого товара: штуки положительных отгрузок; окно previous
+point_other_net_units_previous,feature,numeric,history,True,Другие SKU точки: штуки отгрузок за вычетом возвратов; окно previous
+target_group_other_net_units_previous,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок за вычетом возвратов; окно previous
+point_other_gross_amount_previous,feature,numeric,history,True,"Другие SKU точки: сумма положительных отгрузок, тенге; окно previous"
+target_group_other_gross_amount_previous,feature,numeric,history,True,"Другие SKU группы целевого товара: сумма положительных отгрузок, тенге; окно previous"
+point_other_net_amount_previous,feature,numeric,history,True,"Другие SKU точки: сумма отгрузок за вычетом возвратов, тенге; окно previous"
+point_other_return_units_previous,feature,numeric,history,True,"Другие SKU точки: возвращённые штуки, положительное число; окно previous"
+point_other_shipment_rows_previous,feature,numeric,history,True,Другие SKU точки: число строк положительных отгрузок; окно previous
+target_group_other_shipment_rows_previous,feature,numeric,history,True,Другие SKU группы целевого товара: число строк положительных отгрузок; окно previous
+point_other_return_rows_previous,feature,numeric,history,True,Другие SKU точки: число строк возвратов; окно previous
+point_other_flagged_rows_previous,feature,numeric,history,True,Другие SKU точки: число подозрительных строк отгрузок; окно previous
+point_other_trusted_units_previous,feature,numeric,history,True,Другие SKU точки: штуки отгрузок без диагностического флага; окно previous
+target_group_other_trusted_units_previous,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок без диагностического флага; окно previous
+point_other_trusted_amount_previous,feature,numeric,history,True,Другие SKU точки: тенге отгрузок без диагностического флага; окно previous
+point_other_gross_units_per_30d_previous,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; point_other, окно previous"
+target_group_other_gross_units_per_30d_previous,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; target_group_other, окно previous"
+exposure_days_long,feature,numeric,calendar,False,Календарных дней доступно в окне long
+point_other_gross_units_long,feature,numeric,history,True,Другие SKU точки: штуки положительных отгрузок; окно long
+target_group_other_gross_units_long,feature,numeric,history,True,Другие SKU группы целевого товара: штуки положительных отгрузок; окно long
+point_other_net_units_long,feature,numeric,history,True,Другие SKU точки: штуки отгрузок за вычетом возвратов; окно long
+target_group_other_net_units_long,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок за вычетом возвратов; окно long
+point_other_gross_amount_long,feature,numeric,history,True,"Другие SKU точки: сумма положительных отгрузок, тенге; окно long"
+target_group_other_gross_amount_long,feature,numeric,history,True,"Другие SKU группы целевого товара: сумма положительных отгрузок, тенге; окно long"
+point_other_net_amount_long,feature,numeric,history,True,"Другие SKU точки: сумма отгрузок за вычетом возвратов, тенге; окно long"
+point_other_return_units_long,feature,numeric,history,True,"Другие SKU точки: возвращённые штуки, положительное число; окно long"
+point_other_shipment_rows_long,feature,numeric,history,True,Другие SKU точки: число строк положительных отгрузок; окно long
+target_group_other_shipment_rows_long,feature,numeric,history,True,Другие SKU группы целевого товара: число строк положительных отгрузок; окно long
+point_other_return_rows_long,feature,numeric,history,True,Другие SKU точки: число строк возвратов; окно long
+point_other_flagged_rows_long,feature,numeric,history,True,Другие SKU точки: число подозрительных строк отгрузок; окно long
+point_other_trusted_units_long,feature,numeric,history,True,Другие SKU точки: штуки отгрузок без диагностического флага; окно long
+target_group_other_trusted_units_long,feature,numeric,history,True,Другие SKU группы целевого товара: штуки отгрузок без диагностического флага; окно long
+point_other_trusted_amount_long,feature,numeric,history,True,Другие SKU точки: тенге отгрузок без диагностического флага; окно long
+point_other_gross_units_per_30d_long,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; point_other, окно long"
+target_group_other_gross_units_per_30d_long,feature,numeric,history,True,"Отгруженные штуки других SKU на 30 дней экспозиции; target_group_other, окно long"
+point_other_amount_trend_ratio,feature,numeric,history,True,Отношение суммы на день за последние и предыдущие 30 дней; NaN без положительной базы
+point_other_no_previous_shipments,feature,numeric,history,True,Нет наблюдаемых отгрузок других SKU в предыдущем окне; это не нулевой спрос
+target_group_other_amount_trend_ratio,feature,numeric,history,True,Отношение суммы на день за последние и предыдущие 30 дней; NaN без положительной базы
+target_group_other_no_previous_shipments,feature,numeric,history,True,Нет наблюдаемых отгрузок других SKU в предыдущем окне; это не нулевой спрос
+point_other_return_unit_ratio,feature,numeric,history,True,Возвращённые штуки / отгруженные штуки других SKU
+point_other_flagged_row_share,feature,numeric,history,True,Доля подозрительных строк среди других отгрузок точки
+point_other_trusted_unit_share,feature,numeric,history,True,Доля штук других SKU без диагностического флага
+other_history_available,feature,numeric,history,True,Есть положительные отгрузки хотя бы одного другого SKU
+target_group_other_history_available,feature,numeric,history,True,Есть положительные отгрузки других SKU целевой группы
+point_other_n_skus,feature,numeric,history,True,Число других SKU с положительными отгрузками
+target_group_other_n_skus,feature,numeric,history,True,Число других SKU целевой группы с положительными отгрузками
+point_other_n_groups,feature,numeric,history,True,Число групп с отгрузками после исключения целевого SKU
+point_other_order_days,feature,numeric,history,True,Ритм заказов других SKU: order_days; point_other. Интервал неизвестен при менее двух датах
+point_other_days_since_last_order,feature,numeric,history,True,Ритм заказов других SKU: days_since_last_order; point_other. Интервал неизвестен при менее двух датах
+point_other_days_since_first_order,feature,numeric,history,True,Ритм заказов других SKU: days_since_first_order; point_other. Интервал неизвестен при менее двух датах
+point_other_mean_order_gap_days,feature,numeric,history,True,Ритм заказов других SKU: mean_order_gap_days; point_other. Интервал неизвестен при менее двух датах
+target_group_other_order_days,feature,numeric,history,True,Ритм заказов других SKU: order_days; target_group_other. Интервал неизвестен при менее двух датах
+target_group_other_days_since_last_order,feature,numeric,history,True,Ритм заказов других SKU: days_since_last_order; target_group_other. Интервал неизвестен при менее двух датах
+target_group_other_days_since_first_order,feature,numeric,history,True,Ритм заказов других SKU: days_since_first_order; target_group_other. Интервал неизвестен при менее двух датах
+target_group_other_mean_order_gap_days,feature,numeric,history,True,Ритм заказов других SKU: mean_order_gap_days; target_group_other. Интервал неизвестен при менее двух датах
+profile_g01_gross_amount_all,feature,numeric,history,True,"Профиль: Импульс, сумма положительных отгрузок, тенге, без целевого SKU; окно all"
+profile_g01_amount_share_all,feature,numeric,history,True,Доля группы Импульс в сумме других отгрузок; окно all
+profile_g01_gross_units_all,feature,numeric,history,True,"Профиль: Импульс, штуки положительных отгрузок, без целевого SKU; окно all"
+profile_g02_gross_amount_all,feature,numeric,history,True,"Профиль: Корма для животных, сумма положительных отгрузок, тенге, без целевого SKU; окно all"
+profile_g02_amount_share_all,feature,numeric,history,True,Доля группы Корма для животных в сумме других отгрузок; окно all
+profile_g02_gross_units_all,feature,numeric,history,True,"Профиль: Корма для животных, штуки положительных отгрузок, без целевого SKU; окно all"
+profile_g03_gross_amount_all,feature,numeric,history,True,"Профиль: Напитки и энергетики, сумма положительных отгрузок, тенге, без целевого SKU; окно all"
+profile_g03_amount_share_all,feature,numeric,history,True,Доля группы Напитки и энергетики в сумме других отгрузок; окно all
+profile_g03_gross_units_all,feature,numeric,history,True,"Профиль: Напитки и энергетики, штуки положительных отгрузок, без целевого SKU; окно all"
+profile_g04_gross_amount_all,feature,numeric,history,True,"Профиль: Снеки, сумма положительных отгрузок, тенге, без целевого SKU; окно all"
+profile_g04_amount_share_all,feature,numeric,history,True,Доля группы Снеки в сумме других отгрузок; окно all
+profile_g04_gross_units_all,feature,numeric,history,True,"Профиль: Снеки, штуки положительных отгрузок, без целевого SKU; окно all"
+profile_g05_gross_amount_all,feature,numeric,history,True,"Профиль: Шоколад плиточный, сумма положительных отгрузок, тенге, без целевого SKU; окно all"
+profile_g05_amount_share_all,feature,numeric,history,True,Доля группы Шоколад плиточный в сумме других отгрузок; окно all
+profile_g05_gross_units_all,feature,numeric,history,True,"Профиль: Шоколад плиточный, штуки положительных отгрузок, без целевого SKU; окно all"
+profile_g01_gross_amount_long,feature,numeric,history,True,"Профиль: Импульс, сумма положительных отгрузок, тенге, без целевого SKU; окно long"
+profile_g01_amount_share_long,feature,numeric,history,True,Доля группы Импульс в сумме других отгрузок; окно long
+profile_g01_gross_units_long,feature,numeric,history,True,"Профиль: Импульс, штуки положительных отгрузок, без целевого SKU; окно long"
+profile_g02_gross_amount_long,feature,numeric,history,True,"Профиль: Корма для животных, сумма положительных отгрузок, тенге, без целевого SKU; окно long"
+profile_g02_amount_share_long,feature,numeric,history,True,Доля группы Корма для животных в сумме других отгрузок; окно long
+profile_g02_gross_units_long,feature,numeric,history,True,"Профиль: Корма для животных, штуки положительных отгрузок, без целевого SKU; окно long"
+profile_g03_gross_amount_long,feature,numeric,history,True,"Профиль: Напитки и энергетики, сумма положительных отгрузок, тенге, без целевого SKU; окно long"
+profile_g03_amount_share_long,feature,numeric,history,True,Доля группы Напитки и энергетики в сумме других отгрузок; окно long
+profile_g03_gross_units_long,feature,numeric,history,True,"Профиль: Напитки и энергетики, штуки положительных отгрузок, без целевого SKU; окно long"
+profile_g04_gross_amount_long,feature,numeric,history,True,"Профиль: Снеки, сумма положительных отгрузок, тенге, без целевого SKU; окно long"
+profile_g04_amount_share_long,feature,numeric,history,True,Доля группы Снеки в сумме других отгрузок; окно long
+profile_g04_gross_units_long,feature,numeric,history,True,"Профиль: Снеки, штуки положительных отгрузок, без целевого SKU; окно long"
+profile_g05_gross_amount_long,feature,numeric,history,True,"Профиль: Шоколад плиточный, сумма положительных отгрузок, тенге, без целевого SKU; окно long"
+profile_g05_amount_share_long,feature,numeric,history,True,Доля группы Шоколад плиточный в сумме других отгрузок; окно long
+profile_g05_gross_units_long,feature,numeric,history,True,"Профиль: Шоколад плиточный, штуки положительных отгрузок, без целевого SKU; окно long"
+sku_peer_n_outlets,feature,numeric,history,True,"Число других точек с не менее чем двумя отгрузками SKU; исторический, потенциально смещённый ориентир"
+sku_peer_mean_units_per_30d,feature,numeric,history,True,Средний исторический темп SKU в других точках; не прогноз и не исправление перекоса выбора
+sku_peer_mean_trusted_units_per_30d,feature,numeric,history,True,Средний исторический темп SKU в других точках; не прогноз и не исправление перекоса выбора
+sku_type_peer_n_outlets,feature,numeric,history,True,"Число других точек с не менее чем двумя отгрузками SKU; исторический, потенциально смещённый ориентир"
+sku_type_peer_mean_units_per_30d,feature,numeric,history,True,Средний исторический темп SKU в других точках; не прогноз и не исправление перекоса выбора
+sku_type_peer_mean_trusted_units_per_30d,feature,numeric,history,True,Средний исторический темп SKU в других точках; не прогноз и не исправление перекоса выбора
+product_family,feature,categorical,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+product_animal,feature,categorical,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+product_form,feature,categorical,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+product_premium,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+price_per_kg,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+min_pack_value,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+peer_money_log_median_sku,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+peer_money_log_median_type,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+peer_money_log_reference,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_affinity_mean,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_affinity_spread,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+point_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+animal_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+form_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+family_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_quantity_affinity_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_money_rate_median,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_profile_support,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+animal_profile_support,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+family_profile_support,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+group_reference_log_prediction,feature,numeric,catalog and historical documents only,,Product attributes / robust historical peer and other-SKU profile
+collaborative_affinity,feature,numeric,catalog and historical documents only,,Masked ALS on past shipments; focal SKU excluded from outlet encoding; global item factors use past only
+collaborative_log_reference,feature,numeric,catalog and historical documents only,,Masked ALS on past shipments; focal SKU excluded from outlet encoding; global item factors use past only
+collaborative_history_items,feature,numeric,catalog and historical documents only,,Masked ALS on past shipments; focal SKU excluded from outlet encoding; global item factors use past only
+item_money_log_S01,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S02,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S03,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S04,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S05,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S06,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S07,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S08,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S09,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S10,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S11,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S12,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S13,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S14,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S15,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S16,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S17,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S18,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S19,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S20,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S21,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S22,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S23,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S24,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S25,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S26,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S27,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S28,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S29,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S30,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S31,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S32,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S33,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S34,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S35,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S36,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S37,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S38,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S39,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_money_log_S40,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S01,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S02,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S03,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S04,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S05,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S06,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S07,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S08,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S09,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S10,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S11,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S12,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S13,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S14,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S15,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S16,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S17,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S18,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S19,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S20,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S21,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S22,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S23,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S24,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S25,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S26,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S27,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S28,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S29,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S30,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S31,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S32,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S33,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S34,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S35,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S36,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S37,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S38,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S39,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+item_affinity_S40,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_rate_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_rate_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_active_rate_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_active_rate_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_recent60_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_recent60_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_recent90_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_recent90_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_recent180_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_recent180_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_batch_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_batch_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_orders,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_orders,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_log_gap,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_log_gap,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_batch_cv,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_batch_cv,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_overdue,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_overdue,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_recency_fraction,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_recency_fraction,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_recent_shift,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_recent_shift,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_active_shift,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_active_shift,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_month_std,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_month_std,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_pack_batch_ratio,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_point_pack_batch_ratio,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_group_repeated_share,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_peer_size_log_rate,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+hr_peer_profile_log_rate,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_global_coarse,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_outlet_0,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_outlet_1,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_outlet_2,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_global_fine,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+fv_within_group,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_rate,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_animal_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_size_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_price_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_support,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_dispersion,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_group_no_repeat,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_point_no_repeat,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_no_repeat,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_group_repeat_ratio,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_point_repeat_ratio,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_analog_repeat_ratio,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_group_repeat_rate,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_animal_support,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_premium_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_group_lowest_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_group_highest_affinity,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_sku_no_repeat_prior,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN
+pf_sku_type_no_repeat_prior,feature,numeric,catalog and historical documents only,,History of named other SKU: money/catalog-price log rate or SKU/type centered affinity; focal SKU is NaN

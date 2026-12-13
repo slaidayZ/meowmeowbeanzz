@@ -1,0 +1,4 @@
+outlet_id,sku_id,units_per_month,fold,actual,starter,group_calibration,catboost_compact,catboost_collaborative,catboost_items,catboost_smooth,catboost_ensemble,nonlinear_transfer_ensemble,prediction,type,opened_at,is_key_account,group,min_pack,price_kzt,outlet_age_group,log_error
+O1475,S39,0,3,0,24,6.5,20.3522512165,17.4295920473,14.3115041079,14.1531295508,15.2310009976,14.579700296,14.579700296,магазин у дома,,0,Корма для животных,24,590,established,2.7459688038
+O0714,S35,53.5,3,53.5,11.5,2.75,3.31495320604,3.71603314942,3.27876044145,3.44475847776,3.47624995187,3.28567213758,3.28567213758,магазин у дома,,0,Корма для животных,6,1290,established,2.54292330368
+O0467,S36,133,0,133,40,10.3759125933,9.88019962596,10.4963972083,8.6557153348,11.6840445234,10.2081686537,9.89282029162,9.89282029162,продуктовый,,0,Корма для животных,24,350,established,2.50973591659

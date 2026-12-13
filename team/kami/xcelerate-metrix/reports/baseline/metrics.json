@@ -1,0 +1,39 @@
+{
+  "method": "organizer_starter_baseline",
+  "reference": "references/original/starter.ipynb, cells 7/9/11/13",
+  "history_end": "2026-11-29",
+  "target_months": [
+    "2027-01",
+    "2027-02"
+  ],
+  "uses_validation_labels_for_fit": false,
+  "cleaning": "Only the organizer's duplicate removal; extended cleaning not applied.",
+  "versions": {
+    "python": "3.12.16",
+    "pandas": "2.2.3",
+    "numpy": "2.3.5"
+  },
+  "data": {
+    "input_shipment_rows": 578239,
+    "deduplicated_shipment_rows": 575385,
+    "removed_duplicate_rows": 2854,
+    "historical_positive_pairs": 47406,
+    "pairs_with_at_least_two_shipments": 37471,
+    "validation_pairs": 2000,
+    "test_pairs": 4000,
+    "validation_unique_outlets": 293,
+    "test_unique_outlets": 2029,
+    "validation_test_outlet_overlap": 0
+  },
+  "metrics": {
+    "n_pairs": 2000,
+    "n_positive_actual": 1946,
+    "log_mae": 0.9590022838756509,
+    "error_factor": 2.6090920411977367,
+    "wape": 0.9778715463674114,
+    "within_30pct": 0.16289825282631037,
+    "prediction_to_actual": 1.4172185773124952,
+    "actual_total": 27630.5,
+    "predicted_total": 39158.4579004329
+  }
+}

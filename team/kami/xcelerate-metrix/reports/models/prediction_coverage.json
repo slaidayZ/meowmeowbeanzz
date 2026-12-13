@@ -1,0 +1,8 @@
+{
+  "all_pairs_scored": 120000,
+  "eligible_new_pairs_scored": 70580,
+  "eligible_pairs_in_test": 3997,
+  "eligible_pairs_outside_test": 66583,
+  "all_eligible_finite_nonnegative": true,
+  "selected_method": "nonlinear_transfer_ensemble"
+}

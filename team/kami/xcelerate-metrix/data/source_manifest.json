@@ -1,0 +1,77 @@
+{
+  "archive_name": "xcelerate-metrix-case.zip",
+  "archive_sha256": "06b1c9a5a98769dfa005c08ef2e9469dcd34fd036149738f5889825b6a6ce65a",
+  "hash_algorithm": "sha256",
+  "files": [
+    {
+      "location": "data_dir",
+      "name": "outlets.csv",
+      "archive_member": "xcelerate-metrix-case/data/outlets.csv",
+      "bytes": 181207,
+      "sha256": "4330305167ce56a0ce9b8a1cb3247163b1e88c6ba740c41eb3bd4dc3730f3d51"
+    },
+    {
+      "location": "data_dir",
+      "name": "reps.csv",
+      "archive_member": "xcelerate-metrix-case/data/reps.csv",
+      "bytes": 640,
+      "sha256": "1b41d5b2b3cb4d56df2e3437cff065ad3c6e34fc007ef78aeaaafa1c6c8d8772"
+    },
+    {
+      "location": "data_dir",
+      "name": "shipments.csv",
+      "archive_member": "xcelerate-metrix-case/data/shipments.csv",
+      "bytes": 33823773,
+      "sha256": "a366f5dc35d4831b68e527c04bc5e7010bb9da0e0e285cce26bbe623e25ef37d"
+    },
+    {
+      "location": "data_dir",
+      "name": "shipments_monthly.csv",
+      "archive_member": "xcelerate-metrix-case/data/shipments_monthly.csv",
+      "bytes": 9072530,
+      "sha256": "b974d063d708450f52d8ffadd315648365dffc720478855f0f714cd783c75687"
+    },
+    {
+      "location": "data_dir",
+      "name": "skus.csv",
+      "archive_member": "xcelerate-metrix-case/data/skus.csv",
+      "bytes": 3344,
+      "sha256": "1934232465e508eae37b0e4a1ed04ca225063aa5ee59e90149d61928e540c338"
+    },
+    {
+      "location": "data_dir",
+      "name": "test_pairs.csv",
+      "archive_member": "xcelerate-metrix-case/data/test_pairs.csv",
+      "bytes": 40017,
+      "sha256": "5cd5b1e036dcf031832aaeb7c62f085e8d4af5354f7efda6b140b458f368defc"
+    },
+    {
+      "location": "data_dir",
+      "name": "val_pairs.csv",
+      "archive_member": "xcelerate-metrix-case/data/val_pairs.csv",
+      "bytes": 28735,
+      "sha256": "aa18a0e8145e24d324ac5d5f12a05ffd1eecfb8bbc1e774d8d1ac275ea1d4f0f"
+    },
+    {
+      "location": "references_dir",
+      "name": "README.md",
+      "archive_member": "xcelerate-metrix-case/README.md",
+      "bytes": 6962,
+      "sha256": "6d502b46067f514605c3167f109f30c9302f15fc462dd496044e96fe93b2bb1a"
+    },
+    {
+      "location": "references_dir",
+      "name": "case.md",
+      "archive_member": "xcelerate-metrix-case/case.md",
+      "bytes": 21423,
+      "sha256": "0daa89f8d5cb54827fa8f9c1f775040af7b9ed02558d5781d6f1f9fe6518611f"
+    },
+    {
+      "location": "references_dir",
+      "name": "starter.ipynb",
+      "archive_member": "xcelerate-metrix-case/starter.ipynb",
+      "bytes": 16846,
+      "sha256": "39981dc26c0fd000e4eca3a728c14fd0d91244fd61691d7ff82a7b2b84119495"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "production_unchanged": true,
+  "production_log_mae": 0.5051961804582275,
+  "new_families_adopted": false,
+  "submission_sha256": {
+    "forecast.csv": "6148f87aa882151367d0f1bfb9f2e72d92663e981371d97f39c36d9994f5f087",
+    "categories.csv": "8a22a3e19a2f3acb03cd60b0976b872fa17dd4154bdb7e95ddea7b50b77fae54",
+    "plan.csv": "1b4030f25b4f5287406a65da743cfd942e0ca0313cea9c0da1dcbd6b436a4fa9",
+    "method.md": "651684a0c02a55ab1cfe36b0f9608f6eb75cc76b6a8a72d389eb28c2b8a3ada0"
+  }
+}

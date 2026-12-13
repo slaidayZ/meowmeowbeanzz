@@ -1,0 +1,260 @@
+{
+  "results": [
+    {
+      "name": "graph_offset",
+      "log_mae": 0.502507806801855,
+      "groups": {
+        "Импульс": 0.3797518867281688,
+        "Шоколад плиточный": 0.5405490779891569,
+        "Снеки": 0.45430349068155385,
+        "Корма для животных": 0.6913872709070773,
+        "Напитки и энергетики": 0.4465473077033182
+      }
+    },
+    {
+      "name": "blend_graph_offset",
+      "log_mae": 0.4902530525555061,
+      "groups": {
+        "Импульс": 0.38114425105267313,
+        "Шоколад плиточный": 0.5307049752930169,
+        "Снеки": 0.4411962113230477,
+        "Корма для животных": 0.6600677326115837,
+        "Напитки и энергетики": 0.4381520924972089
+      }
+    },
+    {
+      "name": "graph_huber",
+      "log_mae": 0.5001288816185718,
+      "groups": {
+        "Импульс": 0.3741179472066976,
+        "Шоколад плиточный": 0.5428599826894902,
+        "Снеки": 0.45104487649455366,
+        "Корма для животных": 0.6899390391194293,
+        "Напитки и энергетики": 0.4426825625826886
+      }
+    },
+    {
+      "name": "blend_graph_huber",
+      "log_mae": 0.48948407988164794,
+      "groups": {
+        "Импульс": 0.3793615751199688,
+        "Шоколад плиточный": 0.5322410469985509,
+        "Снеки": 0.439172113534473,
+        "Корма для животных": 0.6608227432710351,
+        "Напитки и энергетики": 0.4358229204842119
+      }
+    },
+    {
+      "name": "graph_shallow",
+      "log_mae": 0.5069817729741434,
+      "groups": {
+        "Импульс": 0.38301361996236233,
+        "Шоколад плиточный": 0.5411391754737924,
+        "Снеки": 0.4591295590766842,
+        "Корма для животных": 0.6961551785344632,
+        "Напитки и энергетики": 0.455471331823415
+      }
+    },
+    {
+      "name": "blend_graph_shallow",
+      "log_mae": 0.49250401788718334,
+      "groups": {
+        "Импульс": 0.38302223053884205,
+        "Шоколад плиточный": 0.5313449036595884,
+        "Снеки": 0.44458298007637914,
+        "Корма для животных": 0.6617555911796871,
+        "Напитки и энергетики": 0.4418143839814199
+      }
+    }
+  ],
+  "params": {
+    "iterations": 900,
+    "depth": 5,
+    "learning_rate": 0.035,
+    "l2_leaf_reg": 12,
+    "thread_count": 4,
+    "loss_function": "MAE",
+    "random_seed": 42,
+    "allow_writing_files": false,
+    "verbose": false
+  },
+  "audit": [
+    {
+      "method": "graph_offset",
+      "fold": 0,
+      "historical_train_pairs": 36824,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_offset",
+      "fold": 1,
+      "historical_train_pairs": 36726,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_offset",
+      "fold": 2,
+      "historical_train_pairs": 36677,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_offset",
+      "fold": 3,
+      "historical_train_pairs": 36892,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_offset",
+      "fold": 4,
+      "historical_train_pairs": 36853,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_huber",
+      "fold": 0,
+      "historical_train_pairs": 36824,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_huber",
+      "fold": 1,
+      "historical_train_pairs": 36726,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_huber",
+      "fold": 2,
+      "historical_train_pairs": 36677,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_huber",
+      "fold": 3,
+      "historical_train_pairs": 36892,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_huber",
+      "fold": 4,
+      "historical_train_pairs": 36853,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_shallow",
+      "fold": 0,
+      "historical_train_pairs": 36824,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_shallow",
+      "fold": 1,
+      "historical_train_pairs": 36726,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_shallow",
+      "fold": 2,
+      "historical_train_pairs": 36677,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_shallow",
+      "fold": 3,
+      "historical_train_pairs": 36892,
+      "held_outlet_overlap": 0
+    },
+    {
+      "method": "graph_shallow",
+      "fold": 4,
+      "historical_train_pairs": 36853,
+      "held_outlet_overlap": 0
+    }
+  ],
+  "history_graph_pairs": 37471,
+  "base_columns": [
+    "sku_id",
+    "type",
+    "district",
+    "locality",
+    "group",
+    "area_m2",
+    "checkouts",
+    "is_key_account",
+    "price_kzt",
+    "min_pack",
+    "known_outlet_age_days",
+    "history_exposure_days",
+    "point_other_n_skus",
+    "target_group_other_n_skus",
+    "point_other_n_groups",
+    "point_other_gross_units_per_30d_all",
+    "point_other_gross_units_per_30d_recent",
+    "point_other_gross_amount_all",
+    "point_other_trusted_units_all",
+    "target_group_other_gross_units_per_30d_all",
+    "target_group_other_gross_units_per_30d_recent",
+    "target_group_other_gross_amount_all",
+    "target_group_other_trusted_units_all",
+    "point_other_amount_trend_ratio",
+    "target_group_other_amount_trend_ratio",
+    "point_other_return_unit_ratio",
+    "point_other_flagged_row_share",
+    "point_other_days_since_last_order",
+    "point_other_mean_order_gap_days",
+    "target_group_other_days_since_last_order",
+    "target_group_other_mean_order_gap_days",
+    "other_history_available",
+    "target_group_other_history_available",
+    "sku_peer_mean_trusted_units_per_30d",
+    "sku_type_peer_mean_trusted_units_per_30d",
+    "sku_peer_n_outlets",
+    "sku_type_peer_n_outlets",
+    "weight_kg",
+    "product_family",
+    "product_animal",
+    "product_form",
+    "product_premium",
+    "price_per_kg",
+    "min_pack_value",
+    "peer_money_log_median_sku",
+    "peer_money_log_median_type",
+    "peer_money_log_reference",
+    "group_affinity_median",
+    "group_affinity_mean",
+    "group_affinity_spread",
+    "point_affinity_median",
+    "animal_affinity_median",
+    "form_affinity_median",
+    "family_affinity_median",
+    "group_quantity_affinity_median",
+    "group_money_rate_median",
+    "group_profile_support",
+    "animal_profile_support",
+    "family_profile_support",
+    "group_reference_log_prediction",
+    "collaborative_affinity",
+    "collaborative_log_reference",
+    "collaborative_history_items",
+    "pf_analog_affinity",
+    "pf_analog_rate",
+    "pf_animal_affinity",
+    "pf_size_affinity",
+    "pf_price_affinity",
+    "pf_analog_support",
+    "pf_analog_dispersion",
+    "pf_group_no_repeat",
+    "pf_point_no_repeat",
+    "pf_analog_no_repeat",
+    "pf_group_repeat_ratio",
+    "pf_point_repeat_ratio",
+    "pf_analog_repeat_ratio",
+    "pf_group_repeat_rate",
+    "pf_animal_support",
+    "pf_premium_affinity",
+    "pf_group_lowest_affinity",
+    "pf_group_highest_affinity",
+    "pf_sku_no_repeat_prior",
+    "pf_sku_type_no_repeat_prior"
+  ],
+  "seconds": 45.444126417001826
+}

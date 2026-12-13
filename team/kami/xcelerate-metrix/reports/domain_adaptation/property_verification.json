@@ -1,0 +1,14 @@
+{
+  "focal_item_inference_invariance": true,
+  "label_column_invariance": true,
+  "prediction_order_invariance": true,
+  "cold_history_prediction_finite": true,
+  "future_historical_targets_rejected": true,
+  "saved_graph_reload_exact": true,
+  "saved_catboost_predictions_match": true,
+  "test_pairs": 4000,
+  "test_key_coverage_exact": true,
+  "test_predictions_finite_nonnegative": true,
+  "pet_forecasts_preserved": true,
+  "production_unchanged": true
+}

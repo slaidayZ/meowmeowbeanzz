@@ -1,0 +1,11 @@
+{
+  "plan_pairs": 450,
+  "mean_estimated_weak_pack_risk": 0.0028722222222222226,
+  "estimated_weak_pairs": 1.2925000000000002,
+  "maximum_estimated_pair_risk": 0.045,
+  "validation_low_risk_pairs": 405,
+  "validation_low_risk_actually_weak": 27,
+  "validation_low_risk_actual_weak_share": 0.06666666666666667,
+  "risk_cap_changes_current_top15": false,
+  "note": "Model-estimated plan risk is not an observed failure rate. Low-risk validation and selected top-15 have different populations; rare network risks are weakly supported."
+}

@@ -1,0 +1,39 @@
+{
+  "paths": {
+    "data_dir": "data/raw",
+    "processed_dir": "data/processed",
+    "features_dir": "data/features",
+    "models_dir": "models",
+    "reports_dir": "reports",
+    "submission_dir": "submission",
+    "references_dir": "references/original",
+    "source_manifest": "data/source_manifest.json"
+  },
+  "history_end": "2026-11-29",
+  "history_start": "2025-12-01",
+  "cleaning": {
+    "price_ratio_flag_lower": 0.5,
+    "price_ratio_flag_upper": 1.5
+  },
+  "features": {
+    "recent_days": 30,
+    "long_window_days": 90,
+    "short_history_days": 90,
+    "rate_period_days": 30
+  },
+  "placement_date": "2026-12-01",
+  "target_months": [
+    "2027-01",
+    "2027-02"
+  ],
+  "seed": 42,
+  "max_new_per_rep": 15,
+  "validation_folds": 5,
+  "model": {
+    "iterations": 900,
+    "depth": 5,
+    "learning_rate": 0.035,
+    "l2_leaf_reg": 12,
+    "thread_count": 4
+  }
+}

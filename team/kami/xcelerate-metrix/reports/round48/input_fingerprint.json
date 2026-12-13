@@ -1,0 +1,10 @@
+{
+  "config.json": "f16239a49216f7f05673136a8f1843511356657de115d7618d6fec8bfd71e7cc",
+  "data/raw/shipments.csv": "a366f5dc35d4831b68e527c04bc5e7010bb9da0e0e285cce26bbe623e25ef37d",
+  "data/raw/outlets.csv": "4330305167ce56a0ce9b8a1cb3247163b1e88c6ba740c41eb3bd4dc3730f3d51",
+  "data/raw/skus.csv": "1934232465e508eae37b0e4a1ed04ca225063aa5ee59e90149d61928e540c338",
+  "data/raw/val_pairs.csv": "aa18a0e8145e24d324ac5d5f12a05ffd1eecfb8bbc1e774d8d1ac275ea1d4f0f",
+  "data/features/pair_features.csv.gz": "dcf63d26335846094b181cc7f806ea0570f259dd30243d89c7d19154571fbff1",
+  "reports/round48/original_all_predictions.csv": "fc17e435a36c0479f2831982c4209e1dededc89ac88695c8ff487e78d749a8b1",
+  "reports/round48/alternate_smooth_rich_graph_low_ridge_graph_predictions.csv": "ff7b288cfd1054a2cce735c6049735bd4cb93e978d1ea483abe0e86bcf5617b5"
+}

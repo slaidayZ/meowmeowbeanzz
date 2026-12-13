@@ -1,0 +1,13 @@
+{
+  "config.json": "f16239a49216f7f05673136a8f1843511356657de115d7618d6fec8bfd71e7cc",
+  "data/raw/shipments.csv": "a366f5dc35d4831b68e527c04bc5e7010bb9da0e0e285cce26bbe623e25ef37d",
+  "data/raw/outlets.csv": "4330305167ce56a0ce9b8a1cb3247163b1e88c6ba740c41eb3bd4dc3730f3d51",
+  "data/raw/skus.csv": "1934232465e508eae37b0e4a1ed04ca225063aa5ee59e90149d61928e540c338",
+  "data/raw/val_pairs.csv": "aa18a0e8145e24d324ac5d5f12a05ffd1eecfb8bbc1e774d8d1ac275ea1d4f0f",
+  "data/features/pair_features.csv.gz": "5d2574881cf6ecbacd2900708c2658e32682a304853bd8bf7150ebddb35206fe",
+  "models/selected_model.json": "d20eaebfa02b59c0f2902f08a0d695618fddc697154c1891210f0df2db0c0955",
+  "submission/forecast.csv": "6148f87aa882151367d0f1bfb9f2e72d92663e981371d97f39c36d9994f5f087",
+  "submission/categories.csv": "8a22a3e19a2f3acb03cd60b0976b872fa17dd4154bdb7e95ddea7b50b77fae54",
+  "submission/plan.csv": "1b4030f25b4f5287406a65da743cfd942e0ca0313cea9c0da1dcbd6b436a4fa9",
+  "submission/method.md": "651684a0c02a55ab1cfe36b0f9608f6eb75cc76b6a8a72d389eb28c2b8a3ada0"
+}

@@ -1,0 +1,49 @@
+{
+  "stage": "primary_cleaning",
+  "policy": "Exact duplicates removed; unusable records quarantined; ambiguous quantities retained with flags.",
+  "row_counts": {
+    "raw": 578239,
+    "duplicates_removed": 2854,
+    "quarantined": 753,
+    "retained": 574632,
+    "retained_flagged": 4923,
+    "monthly_rows": 338641,
+    "historical_pairs_any_document": 47420
+  },
+  "quarantine_reasons": {
+    "zero_quantity": 753
+  },
+  "retained_return_rows": 2218,
+  "negative_net_months_retained": 97,
+  "reconciliation": {
+    "rows_balanced": true,
+    "units_after_dedup": 24314065.0,
+    "units_retained": 24314065.0,
+    "units_quarantined": 0.0,
+    "amount_after_dedup": 11097919333.0,
+    "amount_retained": 11082642182.0,
+    "amount_quarantined": 15277151.0,
+    "monthly_totals_match": true
+  },
+  "missing_outlet_fields_preserved": {
+    "area_m2": 175,
+    "checkouts": 84
+  },
+  "test_pairs_with_any_document": 3,
+  "price_ratio_flag_thresholds": {
+    "price_ratio_flag_lower": 0.5,
+    "price_ratio_flag_upper": 1.5
+  },
+  "metrics_after_cleaning": {
+    "n_pairs": 2000,
+    "n_positive_actual": 1946,
+    "log_mae": 0.9590022838756509,
+    "error_factor": 2.6090920411977367,
+    "wape": 0.9778715463674114,
+    "within_30pct": 0.16289825282631037,
+    "prediction_to_actual": 1.4172185773124952,
+    "actual_total": 27630.5,
+    "predicted_total": 39158.4579004329
+  },
+  "log_mae_change_vs_starter": 0.0
+}

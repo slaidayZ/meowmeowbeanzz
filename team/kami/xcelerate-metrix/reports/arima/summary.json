@@ -1,0 +1,78 @@
+{
+  "statsmodels_version": "0.15.0",
+  "order": [
+    1,
+    1,
+    0
+  ],
+  "trend": "t",
+  "formula": "Δz_t = c + φ Δz_(t-1) + ε_t; z_t = log(1 + monthly flow per established outlet)",
+  "factors": [
+    {
+      "group": "Импульс",
+      "raw_ratio": 1.0080955803543878,
+      "damped_factor": 1.0040477901771938,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "group": "Корма для животных",
+      "raw_ratio": 1.034150756123932,
+      "damped_factor": 1.017075378061966,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "group": "Напитки и энергетики",
+      "raw_ratio": 0.7235774682950795,
+      "damped_factor": 0.8617887341475398,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "group": "Снеки",
+      "raw_ratio": 1.0242064543573577,
+      "damped_factor": 1.0121032271786787,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "group": "Шоколад плиточный",
+      "raw_ratio": 1.07253408890913,
+      "damped_factor": 1.0,
+      "converged": false,
+      "warnings": [
+        "Maximum Likelihood optimization failed to converge. Check mle_retvals"
+      ]
+    }
+  ],
+  "comparison": [
+    {
+      "method": "nonlinear_transfer_ensemble",
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.4828620179850574,
+      "error_factor": 1.620706261267462,
+      "wape": 0.5012346927648782,
+      "within_30pct": 0.35817060637204523,
+      "prediction_to_actual": 0.7692857477007067,
+      "actual_total": 27630.5,
+      "predicted_total": 21255.749851844375
+    },
+    {
+      "method": "catboost_arima_group",
+      "n_pairs": 2000,
+      "n_positive_actual": 1946,
+      "log_mae": 0.4844935286827968,
+      "error_factor": 1.6233526190641285,
+      "wape": 0.5026442056398184,
+      "within_30pct": 0.3602261048304214,
+      "prediction_to_actual": 0.746202901839863,
+      "actual_total": 27630.5,
+      "predicted_total": 20617.959279286337
+    }
+  ],
+  "folds_improved": 2,
+  "adopted": false,
+  "note": "Diagnostic only: group revenue trends need not transfer to new SKU units. CatBoost already learns from future-placement labels. Main submission stays unchanged; a better proxy alone does not establish transferability."
+}

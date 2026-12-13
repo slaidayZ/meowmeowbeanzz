@@ -1,0 +1,158 @@
+{
+  "plan_risk": {
+    "plan_pairs": 450,
+    "mean_estimated_weak_pack_risk": 0.0028722222222222226,
+    "estimated_weak_pairs": 1.2925000000000002,
+    "maximum_estimated_pair_risk": 0.045,
+    "validation_low_risk_pairs": 405,
+    "validation_low_risk_actually_weak": 27,
+    "validation_low_risk_actual_weak_share": 0.06666666666666667,
+    "risk_cap_changes_current_top15": false,
+    "note": "Model-estimated plan risk is not an observed failure rate. Low-risk validation and selected top-15 have different populations; rare network risks are weakly supported."
+  },
+  "new_cards": 450,
+  "pilot_pairs": 14,
+  "proposed_swaps": 2,
+  "sensitive_pairs": 93,
+  "supervisors": 5,
+  "models_selected": "nonlinear_transfer_ensemble",
+  "submission_checks_passed": true,
+  "presentation_deferred": true,
+  "deadline_and_channel_missing_in_brief": true,
+  "official_S2_S3_unavailable": true,
+  "risk_and_category_audits": {
+    "risk_rules": [
+      {
+        "rule": "exclude_over_25pct",
+        "dimension": "overall",
+        "segment": "all",
+        "n_pairs": 2000,
+        "flagged_pairs": 1595,
+        "flagged_actually_weak": 1073,
+        "flagged_but_viable": 522,
+        "flagged_with_positive_units": 1541,
+        "flagged_positive_but_weak": 1019,
+        "weak_pack_precision": 0.6727272727272727,
+        "share_of_viable_pairs_flagged": 0.58,
+        "actually_weak_pairs": 1100
+      },
+      {
+        "rule": "do_not_sell_at_70pct",
+        "dimension": "overall",
+        "segment": "all",
+        "n_pairs": 2000,
+        "flagged_pairs": 790,
+        "flagged_actually_weak": 679,
+        "flagged_but_viable": 111,
+        "flagged_with_positive_units": 749,
+        "flagged_positive_but_weak": 638,
+        "weak_pack_precision": 0.859493670886076,
+        "share_of_viable_pairs_flagged": 0.12333333333333334,
+        "actually_weak_pairs": 1100
+      }
+    ],
+    "categories_held_out": [
+      {
+        "n_categories": 3,
+        "zero_support_fallbacks": 7,
+        "n_pairs": 2000,
+        "n_positive_actual": 1946,
+        "log_mae": 0.5587288783842537,
+        "error_factor": 1.748448596364501,
+        "wape": 0.5554912144188487,
+        "within_30pct": 0.31911613566289826,
+        "prediction_to_actual": 0.7643727040770163,
+        "actual_total": 27630.5,
+        "predicted_total": 21120.0
+      },
+      {
+        "n_categories": 4,
+        "zero_support_fallbacks": 7,
+        "n_pairs": 2000,
+        "n_positive_actual": 1946,
+        "log_mae": 0.5694251608446075,
+        "error_factor": 1.7672508743925388,
+        "wape": 0.55892039593927,
+        "within_30pct": 0.31551901336073995,
+        "prediction_to_actual": 0.7852101843976765,
+        "actual_total": 27630.5,
+        "predicted_total": 21695.75
+      },
+      {
+        "n_categories": 5,
+        "zero_support_fallbacks": 7,
+        "n_pairs": 2000,
+        "n_positive_actual": 1946,
+        "log_mae": 0.5669972975205154,
+        "error_factor": 1.7629654351455697,
+        "wape": 0.5588027722987279,
+        "within_30pct": 0.32014388489208634,
+        "prediction_to_actual": 0.8080020267458062,
+        "actual_total": 27630.5,
+        "predicted_total": 22325.5
+      }
+    ],
+    "existing_pause_backtest": [
+      {
+        "cutoff": "2026-07-31",
+        "horizon_end": "2026-09-29",
+        "known_pairs": 37490,
+        "flagged_pairs": 3416,
+        "flagged_reordered_in_60d": 200,
+        "flagged_reorder_rate": 0.0585480093676815,
+        "not_flagged_reorder_rate": 0.9215237424429183,
+        "share_of_active_pairs_flagged": 0.006329113924050633,
+        "all_reordering_pairs": 31600
+      },
+      {
+        "cutoff": "2026-09-30",
+        "horizon_end": "2026-11-29",
+        "known_pairs": 41821,
+        "flagged_pairs": 4518,
+        "flagged_reordered_in_60d": 466,
+        "flagged_reorder_rate": 0.10314298362107127,
+        "not_flagged_reorder_rate": 0.8555612149156905,
+        "share_of_active_pairs_flagged": 0.014391155307124549,
+        "all_reordering_pairs": 32381
+      }
+    ],
+    "category_history_sensitivity": {
+      "old_history_end": "2026-10-31",
+      "compared_outlets": 2944,
+      "excluded_later_opened_outlets": 56,
+      "compared_pairs": 117760,
+      "ordinary_pairs": 112040,
+      "ordinary_changed_pairs": 12838,
+      "ordinary_changed_share": 0.11458407711531596,
+      "note": "Frozen final model; only history/features and quantile thresholds change on the same outlet universe. This is an ablation, not an October model trained without future validation labels."
+    },
+    "nested_design": "5 outer outlet folds, each with 2 inner outlet folds; risk residuals and category centers use only outer training future-placement labels; nonlinear source pretraining uses permitted past data and has no future focal-pair targets",
+    "official_S2_S3_available": false,
+    "production_policy_changed": true,
+    "elapsed_seconds": 723.6,
+    "input_fingerprint": "239cfaf206cf82528c296f0083513b1b1bffb90c2833f7e9d8b1c9a6a89d8fbd",
+    "output_sha256": {
+      "categories_3_held_out.csv": "8bed4a2f4f063c795c767fb108d1743a00846e66aaa7dbb4143b35e6ddea4797",
+      "categories_4_held_out.csv": "1dc1a9b1d746d41bb7e4db0d20521675afdc8deee921f0050f005beb37db5276",
+      "categories_5_held_out.csv": "11a34bf6282e42e3116cf4acae21963a919438aca2282caad10ae2b2fcd5296c",
+      "categories_held_out_comparison.csv": "34db3c4eb772e4a5294f5d86098cb59c23e9961572ed6e928199b413b2d82f4d",
+      "category_transition_matrix.csv": "6159bfead2f471c03ed00a8253b11ff2f30472c301c17247f3d1481c3ddcf685",
+      "category_without_november_by_group.csv": "e998a108d40b012d9a961667da2dc2c9ef1dcd7702a783df0ec920f0e9da41cb",
+      "category_without_november_pairs.csv.gz": "e30f8c634d692954ef976cef8302b25bf73d3f7ccb7161dbe14455eef4953aa5",
+      "existing_pause_backtest.csv": "3d52f5f95a9321f2506710fa21dcc1a19e6ed38a613069028cf10d3479ad060d",
+      "existing_pause_false_alarms.csv": "d112b7a05ca351bff308ef72b210621d40245f9cc5d25309d90139b139f87678",
+      "inner_oof_evidence.csv.gz": "3a2d2be0397bb9980f51e14f93fc8493b92283acdb3bd7fdb6a6fb6bbeb214e5",
+      "new_pair_risk_validation.csv": "809c8ced4adab4568bbbb4087da78aa4f783e210d6aeb0d1fe502568e285e6d8",
+      "pause_flags_2026-07-31.csv.gz": "305150f79c5e33eb008cbccffdc247d9e08ce9ccd9bdbb3d5a42774c6fe9c0b5",
+      "pause_flags_2026-09-30.csv.gz": "19d63f8b8174fa3e03f4485ea149dfafb357d16767603f9f80859fc6f7424cd5",
+      "risk_calibration.csv": "24e68ac9c3fe3df2a034dd3f08295680e97ce4ee8be3454d5d6c1fa757d9dd70",
+      "risk_rules_by_segment.csv": "84c5fe45cc3511cf35967a44094a5d2bedccd110ef83905d965f8f9e21d4378e"
+    }
+  },
+  "submission_sha256": {
+    "forecast.csv": "7bd02a2122dbfbf029e1552567d5e49c2d6a4501b2570a4020e1cdadd9022028",
+    "categories.csv": "50f8cebe5f35024753a5d1c7621d0157405f52b28e078349cee2707dbec81bff",
+    "plan.csv": "0fb32fc38b081cf665490c7d41e7f50742c5bf680fe58b7c289d642a50eed6cf",
+    "method.md": "1c33bac2c532407edcea7d82020e015f6eb9aef79bad14497fe004b2c343b00b"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "production_submission_unchanged": true,
+  "selected_method": "catboost_ensemble",
+  "production_log_mae": 0.5051961804582275,
+  "new_corrections_adopted": false,
+  "submission_sha256": {
+    "forecast.csv": "6148f87aa882151367d0f1bfb9f2e72d92663e981371d97f39c36d9994f5f087",
+    "categories.csv": "8a22a3e19a2f3acb03cd60b0976b872fa17dd4154bdb7e95ddea7b50b77fae54",
+    "plan.csv": "8de9d451ac77e5855cc0ab5cf57696f3817ad288f3725659de519fdb6fa9fecf",
+    "method.md": "33eff83af74eaa205147ca8f69400fb614eec1887dd3f83b1afeb5a5fe7532fb"
+  }
+}

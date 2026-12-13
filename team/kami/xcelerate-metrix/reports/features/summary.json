@@ -1,0 +1,18 @@
+{
+  "rows": 120000,
+  "columns": 312,
+  "model_features": 310,
+  "categorical_features": 8,
+  "numeric_features": 302,
+  "validation_pairs": 2000,
+  "test_pairs": 4000,
+  "validation_outlets": 293,
+  "validation_test_outlet_overlap": 0,
+  "all_target_labels_excluded": true,
+  "focal_sku_excluded_from_history_profiles": true,
+  "collaborative_note": "Outlet encoding excludes focal SKU; global item factors use all past shipments, never future labels",
+  "history_end": "2026-11-29",
+  "random_seed": 42,
+  "rows_without_other_sku_history": 6,
+  "table_sha256": "dcf63d26335846094b181cc7f806ea0570f259dd30243d89c7d19154571fbff1"
+}

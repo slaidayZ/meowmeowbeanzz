@@ -1,0 +1,6 @@
+{
+  "previous_backbone_independent_recipe_checked": true,
+  "saved_models_prediction_matches": true,
+  "test_pairs": 4000,
+  "no_test_future_labels_used": true
+}

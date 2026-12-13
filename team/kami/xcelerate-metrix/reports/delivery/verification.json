@@ -1,0 +1,25 @@
+{
+  "validation_mode": "Full staged calculation, both outlet CV splits, saved-model inference and delivery checks; no complete second retraining of this version",
+  "full_repeat_run_performed": false,
+  "training_and_prediction_seconds": 854.78,
+  "nested_validation_seconds": 723.6,
+  "unique_property_tests": 28,
+  "selected_method": "nonlinear_transfer_ensemble",
+  "log_mae": 0.4828620179850926,
+  "alternate_log_mae": 0.4817253323932595,
+  "saved_model_predictions_match_all_120000": true,
+  "production_oof_matches_research_each_pair_on_both_splits": true,
+  "independent_recipe_matches_all_4000_forecasts": true,
+  "all_pairs_scored": 120000,
+  "eligible_new_pairs_scored": 70580,
+  "new_rows": 450,
+  "owner_cap_history_validation_exclusions_checked": true,
+  "submission_sha256": {
+    "forecast.csv": "7bd02a2122dbfbf029e1552567d5e49c2d6a4501b2570a4020e1cdadd9022028",
+    "categories.csv": "50f8cebe5f35024753a5d1c7621d0157405f52b28e078349cee2707dbec81bff",
+    "plan.csv": "0fb32fc38b081cf665490c7d41e7f50742c5bf680fe58b7c289d642a50eed6cf",
+    "method.md": "1c33bac2c532407edcea7d82020e015f6eb9aef79bad14497fe004b2c343b00b"
+  },
+  "official_S2_S3_not_available": true,
+  "website_updated": false
+}

@@ -1,0 +1,9 @@
+# This standalone delivery intentionally includes case data, trained models and results.
+!*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.DS_Store

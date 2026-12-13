@@ -1,0 +1,10 @@
+{
+  "portable_oof_predictions_reproduced": true,
+  "matched_columns": [
+    "graph_offset",
+    "blend_graph_offset"
+  ],
+  "pairs": 2000,
+  "folds_match_previous_candidate": true,
+  "relative_tolerance": 1e-12
+}

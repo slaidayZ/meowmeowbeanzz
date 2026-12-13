@@ -1,0 +1,15 @@
+{
+  "current_log_mae": 0.49817708017324164,
+  "target": 0.47,
+  "pets_pairs": 400,
+  "pets_error": 0.655265085697836,
+  "pets_error_needed_if_other_groups_unchanged": 0.5143796848316278,
+  "pet_zeros": 33,
+  "pet_zero_error_contribution_to_overall": 0.018596930054048767,
+  "overall_with_ORACLE_all_pet_zeros": 0.47958015011919286,
+  "overall_with_ORACLE_all_S39": 0.4723111326148872,
+  "historical_zero_share": 0.47243781094527365,
+  "historical_pet_zero_share": 0.6822429906542056,
+  "validation_zero_share": 0.027,
+  "validation_pet_zero_share": 0.0825
+}

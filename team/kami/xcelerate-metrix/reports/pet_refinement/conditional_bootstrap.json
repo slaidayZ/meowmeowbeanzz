@@ -1,0 +1,34 @@
+{
+  "draws": 3000,
+  "warning": "Conditional on fixed predictions, ignores selection of architecture/hyperparameters after repeated shared-label comparisons. Not an independent test.",
+  "results": {
+    "original_overall": {
+      "delta": -0.00044247773651665613,
+      "conditional_interval95": [
+        -0.0022140097011002957,
+        0.0012797945205988545
+      ]
+    },
+    "original_pets": {
+      "delta": -0.0022123886825832816,
+      "conditional_interval95": [
+        -0.011268460820309932,
+        0.0069873126614949125
+      ]
+    },
+    "alternate_overall": {
+      "delta": -0.00213597413626607,
+      "conditional_interval95": [
+        -0.003986878525984039,
+        -0.0003469748454677073
+      ]
+    },
+    "alternate_pets": {
+      "delta": -0.01067987068133035,
+      "conditional_interval95": [
+        -0.019541774866493382,
+        -0.0018704638958900312
+      ]
+    }
+  }
+}

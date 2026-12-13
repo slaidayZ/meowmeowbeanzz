@@ -1,0 +1,20 @@
+{
+  "original": {
+    "paired_outlet_bootstrap_draws": 3000,
+    "delta": -0.007019100284974876,
+    "conditional_95pct_interval": [
+      -0.010595270917252849,
+      -0.0035359822033626826
+    ],
+    "warning": "Conditional on fixed predictions; does not account for model/feature selection on these labels."
+  },
+  "alternate": {
+    "paired_outlet_bootstrap_draws": 3000,
+    "delta": -0.0033540961821250086,
+    "conditional_95pct_interval": [
+      -0.007497170498615134,
+      0.0006335338347001339
+    ],
+    "warning": "Conditional on fixed predictions; does not account for model/feature selection on these labels."
+  }
+}

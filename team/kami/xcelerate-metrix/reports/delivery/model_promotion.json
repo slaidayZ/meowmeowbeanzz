@@ -1,0 +1,12 @@
+{
+  "from_method": "domain_transfer_ensemble",
+  "to_method": "nonlinear_transfer_ensemble",
+  "all_pairs_scored": 120000,
+  "eligible_new_pairs_scored": 70580,
+  "safe_candidates": 13588,
+  "new_placements": 450,
+  "retained_old_placements": 432,
+  "changed_placements": 18,
+  "selected_inside_test": 20,
+  "selected_outside_test": 430
+}

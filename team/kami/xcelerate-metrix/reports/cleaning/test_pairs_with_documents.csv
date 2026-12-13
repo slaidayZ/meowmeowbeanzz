@@ -1,0 +1,4 @@
+outlet_id,sku_id,first_document,last_document,n_document_rows,has_positive_shipment,has_any_document
+O1146,S10,2026-10-23,2026-10-23,1,False,True
+O2690,S11,2026-10-26,2026-10-26,1,False,True
+O2961,S34,2026-03-03,2026-03-03,1,False,True

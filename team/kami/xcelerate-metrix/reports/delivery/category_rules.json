@@ -1,0 +1,362 @@
+[
+  {
+    "sku_id": "S01",
+    "thresholds_units_per_month": [
+      22.6196906799,
+      34.7314027963,
+      57.631637390150004
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S02",
+    "thresholds_units_per_month": [
+      9.475749961230001,
+      14.047900383,
+      22.76793328525
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S03",
+    "thresholds_units_per_month": [
+      7.674073510245,
+      11.6927972123,
+      17.9932363885
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S04",
+    "thresholds_units_per_month": [
+      6.81419071552,
+      10.1194397362,
+      15.50105155795
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S05",
+    "thresholds_units_per_month": [
+      13.989153487500001,
+      21.5177245699,
+      35.04882772005
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S06",
+    "thresholds_units_per_month": [
+      9.627595796545,
+      14.5269036063,
+      20.94751517505
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S07",
+    "thresholds_units_per_month": [
+      5.763656242585,
+      8.66920092225,
+      12.4442281857
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S08",
+    "thresholds_units_per_month": [
+      4.34355833178,
+      6.33777139282,
+      9.25940514509
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S09",
+    "thresholds_units_per_month": [
+      4.100746977355,
+      5.69368751318,
+      8.4622930677
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S10",
+    "thresholds_units_per_month": [
+      5.07872975233,
+      7.00485290971,
+      10.3981507569
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S11",
+    "thresholds_units_per_month": [
+      5.858500513745,
+      10.3681786946,
+      17.47410882965
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S12",
+    "thresholds_units_per_month": [
+      3.88094206088,
+      6.57666547761,
+      10.58351608245
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S13",
+    "thresholds_units_per_month": [
+      2.486510365045,
+      3.63039961157,
+      5.52981780722
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S14",
+    "thresholds_units_per_month": [
+      1.903573507955,
+      3.1094894168,
+      5.127916137010001
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S15",
+    "thresholds_units_per_month": [
+      4.272504705655,
+      6.97559523921,
+      10.950740960400001
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S16",
+    "thresholds_units_per_month": [
+      3.50831784804,
+      5.35198846745,
+      8.27863075326
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S17",
+    "thresholds_units_per_month": [
+      2.5302608513399996,
+      3.52884651324,
+      5.276533173760001
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S18",
+    "thresholds_units_per_month": [
+      2.113720399315,
+      3.19316356961,
+      4.666864996745
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S19",
+    "thresholds_units_per_month": [
+      7.246554440215,
+      12.0214263756,
+      24.351382862050002
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S20",
+    "thresholds_units_per_month": [
+      6.935727324795,
+      10.4018626552,
+      17.92259866875
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S21",
+    "thresholds_units_per_month": [
+      2.53159264235,
+      4.00989438721,
+      6.76733041343
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S22",
+    "thresholds_units_per_month": [
+      10.4707104845,
+      17.6155593538,
+      29.6895568838
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S23",
+    "thresholds_units_per_month": [
+      4.65185716949,
+      8.45014770092,
+      15.03985224785
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S24",
+    "thresholds_units_per_month": [
+      8.19612173862,
+      12.5388660057,
+      20.43849867665
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S25",
+    "thresholds_units_per_month": [
+      4.0890960316200005,
+      6.50283914228,
+      11.0180394381
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S26",
+    "thresholds_units_per_month": [
+      13.1257913649,
+      21.9811399599,
+      36.243252732
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S27",
+    "thresholds_units_per_month": [
+      8.45082979851,
+      12.2430514968,
+      19.92012962275
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S28",
+    "thresholds_units_per_month": [
+      3.8773640307850004,
+      5.71909568678,
+      8.491730899865
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S29",
+    "thresholds_units_per_month": [
+      7.553737113845,
+      10.2446569449,
+      16.233822871050002
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S30",
+    "thresholds_units_per_month": [
+      5.224541158695,
+      7.09103100326,
+      10.336419914850001
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S31",
+    "thresholds_units_per_month": [
+      6.234552314485001,
+      9.07617323835,
+      13.735190960899999
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S32",
+    "thresholds_units_per_month": [
+      3.01583263682,
+      4.31942113036,
+      6.508854084905
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S33",
+    "thresholds_units_per_month": [
+      2.615103123845,
+      3.64006320875,
+      5.288876191955
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S34",
+    "thresholds_units_per_month": [
+      6.880451144085,
+      9.80012493202,
+      14.7958405113
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S35",
+    "thresholds_units_per_month": [
+      1.8411245742450002,
+      3.13462310432,
+      5.057108265075
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S36",
+    "thresholds_units_per_month": [
+      4.530400842955,
+      6.3885013262,
+      9.472093043745
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S37",
+    "thresholds_units_per_month": [
+      1.1462858101400002,
+      1.83719530216,
+      2.8609382806549997
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S38",
+    "thresholds_units_per_month": [
+      2.203910807585,
+      3.22854346922,
+      5.598180517865
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S39",
+    "thresholds_units_per_month": [
+      2.1858206259650004,
+      3.43901472177,
+      5.23025129563
+    ],
+    "count": 4
+  },
+  {
+    "sku_id": "S40",
+    "thresholds_units_per_month": [
+      1.178725097135,
+      1.86461274596,
+      2.9064850307750003
+    ],
+    "count": 4
+  }
+]

@@ -1,0 +1,45 @@
+{
+  "cohorts": [
+    {
+      "cohort": "2026-06",
+      "cutoff": "2026-05-31",
+      "target_start": "2026-07-01",
+      "target_end": "2026-08-31",
+      "pairs": 1877,
+      "zeros": 593,
+      "feature_records_not_after_cutoff": true,
+      "first_placement_not_in_feature_history": true
+    },
+    {
+      "cohort": "2026-07",
+      "cutoff": "2026-06-30",
+      "target_start": "2026-08-01",
+      "target_end": "2026-09-30",
+      "pairs": 1144,
+      "zeros": 674,
+      "feature_records_not_after_cutoff": true,
+      "first_placement_not_in_feature_history": true
+    },
+    {
+      "cohort": "2026-08",
+      "cutoff": "2026-07-31",
+      "target_start": "2026-09-01",
+      "target_end": "2026-10-31",
+      "pairs": 1014,
+      "zeros": 565,
+      "feature_records_not_after_cutoff": true,
+      "first_placement_not_in_feature_history": true
+    },
+    {
+      "cohort": "2026-09",
+      "cutoff": "2026-08-31",
+      "target_start": "2026-10-01",
+      "target_end": "2026-11-29",
+      "pairs": 990,
+      "zeros": 542,
+      "feature_records_not_after_cutoff": true,
+      "first_placement_not_in_feature_history": true
+    }
+  ],
+  "seconds": 27.149262000006274
+}

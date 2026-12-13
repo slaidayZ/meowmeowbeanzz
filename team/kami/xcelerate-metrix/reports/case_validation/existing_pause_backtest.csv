@@ -1,0 +1,3 @@
+cutoff,horizon_end,known_pairs,flagged_pairs,flagged_reordered_in_60d,flagged_reorder_rate,not_flagged_reorder_rate,share_of_active_pairs_flagged,all_reordering_pairs
+2026-07-31,2026-09-29,37490,3416,200,0.0585480093677,0.921523742443,0.00632911392405,31600
+2026-09-30,2026-11-29,41821,4518,466,0.103142983621,0.855561214916,0.0143911553071,32381

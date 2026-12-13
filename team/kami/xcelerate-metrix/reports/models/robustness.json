@@ -1,0 +1,25 @@
+{
+  "original": {
+    "n_pairs": 2000,
+    "n_positive_actual": 1946,
+    "log_mae": 0.4828620179850926,
+    "error_factor": 1.6207062612675192,
+    "wape": 0.5012346927649144,
+    "within_30pct": 0.35817060637204523,
+    "prediction_to_actual": 0.7692857477007279,
+    "actual_total": 27630.5,
+    "predicted_total": 21255.74985184496
+  },
+  "alternate": {
+    "n_pairs": 2000,
+    "n_positive_actual": 1946,
+    "log_mae": 0.4817253323932595,
+    "error_factor": 1.6188650744352575,
+    "wape": 0.5000014240356067,
+    "within_30pct": 0.36382322713257964,
+    "prediction_to_actual": 0.7623527462001547,
+    "actual_total": 27630.5,
+    "predicted_total": 21064.187553883374
+  },
+  "note": "Same 2000 answers, different outlet partitions; not an independent hidden test."
+}

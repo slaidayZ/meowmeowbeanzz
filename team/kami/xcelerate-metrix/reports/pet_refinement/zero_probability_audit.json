@@ -1,0 +1,16 @@
+[
+  {
+    "split": "original",
+    "pet_zero_probability_mean": 0.07111130920524317,
+    "pet_actual_zero_share": 0.0825,
+    "pet_zero_brier": 0.07432141070404084,
+    "pet_zero_auc": 0.6806209231277351
+  },
+  {
+    "split": "alternate",
+    "pet_zero_probability_mean": 0.07145684152349424,
+    "pet_actual_zero_share": 0.0825,
+    "pet_zero_brier": 0.0746580466195566,
+    "pet_zero_auc": 0.6945751795888035
+  }
+]
