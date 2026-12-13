@@ -202,6 +202,12 @@ def main() -> None:
     ap.add_argument("--data", type=Path, required=True, help="папка с CSV кейса")
     ap.add_argument("--out", type=Path, default=HERE, help="куда писать review/ и submission/ (по умолчанию team/c)")
     a = ap.parse_args()
+    run(a.data, a.out)
+
+
+def run(data: Path, out_dir: Path = HERE) -> dict:
+    """Весь конвейер В; возвращает промежуточные объекты (для team_run.py)."""
+    a = argparse.Namespace(data=Path(data), out=Path(out_dir))
     t0 = time.time()
     np.random.seed(SEED)
     rev, sub = a.out / "review", a.out / "submission"
@@ -363,6 +369,7 @@ def main() -> None:
     D["data"] = a.data
     build_plan(D, grid_raw, oofs[best], ly, fold, FG["rule"], FG["pen"], rev, sub)
     print(f"[{time.time() - t0:5.0f}s] готово")
+    return dict(locals())
 
 
 if __name__ == "__main__":
