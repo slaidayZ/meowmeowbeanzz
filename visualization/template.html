@@ -1,0 +1,126 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>metrix · сдача А + В и сравнение сильных моделей</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--mute:#6b6b66;--line:#e3e2dc;--acc:#2f6f8f;--good:#2e7d4f;--bad:#b3412e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px 24px;border-bottom:1px solid var(--line);background:var(--card)}h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mute)}
+nav{display:flex;gap:4px;padding:8px 24px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;z-index:2}
+nav button{border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit}nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:16px 24px;max-width:1500px}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}h2{font-size:16px;margin:0 0 8px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:170px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mute);font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#f0efea;cursor:pointer;user-select:none}td.n{text-align:right;font-variant-numeric:tabular-nums}tr.sub td{background:#eef6f0;font-weight:600}
+.wrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:6px}.tools{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px}.muted{color:var(--mute)}
+.pill{padding:1px 7px;border-radius:10px;font-size:12px;color:#fff}.new{background:var(--good)}.do_not_sell{background:var(--bad)}.current{background:var(--acc)}
+.bar{display:flex;align-items:center;gap:8px;margin:3px 0}.bar .lab{width:260px;font-size:13px}.bar .track{flex:1;background:#eee;height:16px;border-radius:3px}
+.bar .fill{height:100%;border-radius:3px}.bar .val{width:110px;text-align:right;font-variant-numeric:tabular-nums}
+.flow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}.flow div{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fafaf7;min-width:150px}
+.flow i{align-self:center;color:var(--mute);font-style:normal}.legend span{display:inline-flex;align-items:center;gap:5px;margin-right:14px}.legend b{width:12px;height:12px;border-radius:2px;display:inline-block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>metrix · сдача команды: смесь А + В 45/55 и сравнение с сильными моделями</h1>
+<p id="commitLine"></p></header>
+<nav id="nav"></nav><main>
+<section id="sub">
+ <div class="kpis" id="subKpis"></div>
+ <div class="card"><h2>Что сдаём и как это запускается</h2>
+  <div class="flow"><div><b>Модель А</b><br><span class="muted">src/model_a · ёмкость × доля + факторизация<br>~4–5,5 мин</span></div><i>+</i>
+  <div><b>Модель В</b><br><span class="muted">src/model_v · темп пары, профиль, kNN<br>~40 с</span></div><i>→</i>
+  <div><b>Смесь прогнозов</b><br><span class="muted">0,45·ln(1+А) + 0,55·ln(1+В)</span></div><i>→</i>
+  <div><b>submission/</b><br><span class="muted">forecast — смесь;<br>categories, plan — модель В</span></div></div>
+  <p>Одна команда из корня: <code>python run.py --data data --out submission</code> (Python 3.12, пакеты из <code>requirements.txt</code>).</p>
+  <p><b>Почему не Ками + В:</b> на val она точнее (см. «Модели»), но полное обучение Ками на CatBoost/XGBoost идёт больше часа при лимите 30 минут. Поэтому сдаём А + В — вторая по точности смесь, которая полностью воспроизводится одной командой за ~5 минут.</p>
+  <p class="muted" id="testCheck"></p><p class="muted">Страница собирается из результатов <code>run.py</code>: <code>python visualization/build.py</code>. В ней идентификаторы точек и товаров — <code>visualization/index.html</code> не коммитится.</p></div>
+ <div class="grid2"><div class="card"><h2>Проверка файлов ответа по правилам организаторов</h2><div id="checksTab"></div></div>
+ <div class="card"><h2>Файлы в main (без data/)</h2><div id="filesList" class="muted" style="columns:2;font-family:ui-monospace,monospace;font-size:12px"></div></div></div>
+</section>
+<section id="models">
+ <div class="card"><h2>Сравниваемые модели</h2><div id="modelLegend"></div></div>
+ <div class="card"><h2>Ошибка на 2 000 val-парах (вне обучения, меньше — лучше)</h2><div id="valBars"></div>
+  <p class="muted">Ошибка× = exp(среднее |ln(1+прогноз) − ln(1+факт)|), метрика S1. А, В и стартер — 5 частей по магазинам (<code>src/common/folds.py</code>); у Ками свои 5 частей по точкам из её ветки, поэтому сравнение с ней приблизительное. В отчёте команды все модели переобучены 5 раз × 5 частей: Ками + В 1,611, Ками 1,621, А + В 1,635, В 1,646, А 1,649 — порядок тот же.
+  S3 на val — правило организаторов: топ-15 пар на ТП по ожидаемой выручке среди тех, где прогноз за 2 месяца покрывает партию; успех — продажи за 2 месяца, провал — минус стоимость партии.</p>
+  <div id="valTab"></div></div>
+ <div class="grid2"><div class="card"><h2>Ошибка× по частям val</h2><div id="foldTab"></div></div>
+ <div class="card"><h2>Ошибка× по срезам</h2><div class="tools"><select id="segSel"></select></div><div id="segTab"></div></div></div>
+ <div class="card"><h2>Все 2 000 val-пар: факт и прогноз каждой модели</h2><div id="vpTab"></div></div>
+</section>
+<section id="bt">
+ <div class="card"><h2>Бэктест на исторических постановках</h2>
+ <p class="muted" id="btNote"></p><div id="btTab"></div></div>
+</section>
+<section id="test">
+ <div class="card"><h2>4 000 test-пар: ответов нет, сравниваем только прогнозы</h2><div id="testTab"></div></div>
+ <div class="grid2"><div class="card"><h2>Средний прогноз по группам, шт./мес.</h2><div id="tgrpTab"></div></div>
+ <div class="card"><h2>Как читать</h2><p class="muted">«Отличие от сдачи, раз» — во сколько раз в среднем прогноз модели отличается от сданного (exp среднего |Δ ln(1+y)|). Ками + В и сдача отличаются меньше всего, потому что у них общая половина — модель В. Чем ближе корреляция к 1, тем меньше выбор модели меняет ранжирование пар.</p></div></div>
+ <div class="card"><h2>Прогноз каждой модели по test-парам</h2><div id="tpTab"></div></div>
+</section>
+<section id="new">
+ <div class="card"><h2>Все пары, где можно поставить new (без истории, не из val, у своего ТП)</h2>
+ <p class="muted">Все пары без истории, не из val (список модели А, у своего ТП). Для каждой модели — её топ-15 на ТП по правилу S3 (прогноз за 2 месяца покрывает партию, сортировка по ожидаемой выручке) и сколько из них совпало с 450 new сданного плана. План в main строит модель В с ограничением ≤ 5 сетей на ТП и оценкой риска провала, поэтому даже топ-15 сдачи с ним совпадает не полностью.</p>
+ <div id="newTab"></div></div>
+ <div class="card"><h2>Пары из чьего-либо топ-15 или из плана main</h2><div id="npTab"></div></div>
+</section>
+<section id="plan">
+ <div class="card"><div class="tools"><label>Торговый представитель <select id="repSel"></select></label></div><div class="kpis" id="repKpis"></div><div id="planTab"></div></div>
+ <div class="card"><h2>Сводка для супервайзеров (submission/supervisor_summary.csv)</h2><div id="supTab"></div></div>
+</section>
+<section id="cats">
+ <div class="card"><h2>Категории: 6 ступеней потенциала модели В на каждый товар + сети, описание одной фразой</h2><div id="descTab"></div></div>
+</section>
+</main>
+<script type="module">
+// data: gzip + base64, unpacked by the browser itself (works when the file is opened directly, no server)
+const D=await new Response(new Blob([Uint8Array.from(atob("__DATA__"),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+function unpack(T){if(!T||!T.dicts)return T;const ent=Object.entries(T.dicts);for(const r of T.rows)for(const [i,d] of ent)r[i]=r[i]<0?null:d[r[i]];delete T.dicts;return T}
+["tpairs","newPairs","plan"].forEach(k=>unpack(D[k]));
+const SUB=D.models[0].lab,COL=Object.fromEntries(D.models.map(m=>[m.lab,m.col]));
+const tabs=[["sub","Сдача"],["models","Модели"],["bt","Бэктест"],["test","Test 4 000"],["new","Новые пары"],["plan","План ТП"],["cats","Категории"]].filter(([id])=>!(id==="bt"&&!D.bt)&&!(id==="new"&&!D.new));
+const nav=document.getElementById("nav");
+tabs.forEach(([id,t],i)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));document.querySelectorAll("section").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById(id).classList.add("on")};nav.appendChild(b);if(!i)b.click()});
+const fmt=v=>v===null||v===undefined?"":typeof v==="number"?(Math.abs(v)>=1000?v.toLocaleString("ru-RU",{maximumFractionDigits:0}):v.toLocaleString("ru-RU",{maximumFractionDigits:3})):String(v);
+const col=(T,n)=>T.cols.indexOf(n);
+function table(el,T,opt={}){el=document.getElementById(el);el.innerHTML="";if(!T){el.innerHTML='<p class="muted">нет данных</p>';return}
+ const tools=document.createElement("div");tools.className="tools";const q=document.createElement("input");q.placeholder="Поиск…";q.size=30;tools.appendChild(q);const cnt=document.createElement("span");cnt.className="muted";tools.appendChild(cnt);el.appendChild(tools);
+ const w=document.createElement("div");w.className="wrap";el.appendChild(w);let rows=T.rows,sortI=-1,asc=true;const lim=opt.limit||500,iM=col(T,"модель");
+ function draw(){const s=q.value.trim().toLowerCase();let r=s?rows.filter(x=>x.some(v=>v!==null&&String(v).toLowerCase().includes(s))):rows;
+  if(sortI>=0)r=[...r].sort((a,b)=>{const x=a[sortI],y=b[sortI];if(x===y)return 0;if(x===null)return 1;if(y===null)return -1;return (x<y?-1:1)*(asc?1:-1)});
+  cnt.textContent=`строк: ${r.length}${r.length>lim?` (показаны первые ${lim})`:""}`;
+  w.innerHTML="<table><thead><tr>"+T.cols.map((c,i)=>`<th data-i="${i}" style="${COL[c]?`border-bottom:3px solid ${COL[c]}`:""}">${c}${i===sortI?(asc?" ▲":" ▼"):""}</th>`).join("")+"</tr></thead><tbody>"+
+   r.slice(0,lim).map(x=>`<tr class="${iM>=0&&x[iM]===SUB?"sub":""}">`+x.map((v,i)=>T.cols[i]==="action"?`<td><span class="pill ${v}">${v}</span></td>`:`<td class="${typeof v==="number"?"n":""}">${fmt(v)}</td>`).join("")+"</tr>").join("")+"</tbody></table>";
+  w.querySelectorAll("th").forEach(th=>th.onclick=()=>{const i=+th.dataset.i;if(sortI===i)asc=!asc;else{sortI=i;asc=true}draw()})}
+ q.oninput=draw;draw();return {set:r=>{rows=r;draw()}}}
+function bars(el,items,lo,hi,f=fmt){document.getElementById(el).innerHTML=items.map(([l,v,c])=>`<div class="bar"><div class="lab">${l}</div><div class="track"><div class="fill" style="width:${Math.max(2,100*(v-lo)/(hi-lo))}%;background:${c}"></div></div><div class="val">${f(v)}</div></div>`).join("")}
+// sub
+document.getElementById("commitLine").textContent="Коммит: "+D.commit+". Прогноз — средняя месячная отгрузка янв–фев 2027 после постановки в декабре 2026.";
+const V=D.val,iE=col(V,"ошибка×"),iS3=col(V,"S3 на val, млн ₸"),vr=m=>V.rows.find(r=>r[0]===m);
+document.getElementById("subKpis").innerHTML=[["Модель в сдаче",SUB],["Ошибка× на val",fmt(vr(SUB)[iE])],...(vr("Ками + В 50/50")?[["Ками + В (не сдаём)",fmt(vr("Ками + В 50/50")[iE])]]:[]),["Стартер",fmt(vr("Стартер")[iE])],["Правил выполнено",D.checks.rows.filter(r=>r[2]==="✅").length+" из "+D.checks.rows.length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
+document.getElementById("testCheck").textContent=`Сверка: submission/forecast.csv отличается от смеси 0,45·А + 0,55·В, пересчитанной из src/model_a и src/model_v, не больше чем на ${D.testCheck.toFixed(4).replace(".",",")} шт./мес. (округление).`;
+table("checksTab",D.checks);document.getElementById("filesList").innerHTML=D.files.map(f=>`<div>${f}</div>`).join("");
+// models
+document.getElementById("modelLegend").innerHTML=D.models.map(m=>`<div class="bar"><b style="width:12px;height:12px;border-radius:2px;background:${m.col}"></b><b style="width:200px">${m.lab}</b><span class="muted">${m.note}</span></div>`).join("");
+const es=V.rows.map(r=>r[iE]);bars("valBars",V.rows.map(r=>[r[0],r[iE],COL[r[0]]]),1.5,Math.max(...es)+0.02,v=>fmt(v)+"×");
+table("valTab",{cols:V.cols.filter(c=>c!=="что это"),rows:V.rows.map(r=>r.filter((_,i)=>V.cols[i]!=="что это"))});
+const F=D.folds,parts=[...new Set(F.rows.map(r=>r[1]))];
+table("foldTab",{cols:["модель",...parts.map(p=>"часть "+p)],rows:D.models.map(m=>[m.lab,...parts.map(p=>F.rows.find(r=>r[0]===m.lab&&r[1]===p)[2])])});
+const S=D.seg,ss=document.getElementById("segSel");[...new Set(S.rows.map(r=>r[0]))].forEach(x=>ss.add(new Option(x,x)));
+const segT=table("segTab",S);const segDraw=()=>segT.set(S.rows.filter(r=>r[0]===ss.value));ss.onchange=segDraw;segDraw();
+table("vpTab",D.vpairs,{limit:300});
+// backtest
+document.getElementById("btNote").innerHTML=D.bt?`Постановки июня–сентября 2026: пара впервые отгружена в месяце P, признаки построены по истории до конца P−1, ответ — средняя отгрузка за P+1 и P+2. Пар: ${fmt(D.btN)}, из них с нулём ${fmt(100*D.btZero)}% (в val нулей 2,7%), поэтому главная колонка — «при нулях как в val». <b>Ками здесь нет:</b> её модель на CatBoost/XGBoost нельзя переобучить на этой машине (библиотеки заблокированы политикой Windows), а готовых прогнозов на эти даты в её ветке нет.`:"нет файлов бэктеста";
+table("btTab",D.bt);
+// test
+table("testTab",D.test);table("tgrpTab",D.tgrp);table("tpTab",D.tpairs,{limit:300});
+// new
+table("newTab",D.new);table("npTab",D.newPairs,{limit:300});
+// plan
+const P=D.plan,ir=col(P,"rep_id"),ia=col(P,"action"),iam=col(P,"amount_kzt");const rs=document.getElementById("repSel");
+D.reps.forEach(r=>rs.add(new Option(`${r.id} · ${r.name} (${r.sv})`,r.id)));const order={new:0,current:1,do_not_sell:2};
+const pT=table("planTab",{cols:P.cols,rows:[]},{limit:400});
+function repDraw(){const rr=P.rows.filter(x=>x[ir]===rs.value).sort((a,b)=>order[a[ia]]-order[b[ia]]||b[iam]-a[iam]);const n=a=>rr.filter(x=>x[ia]===a);const sum=a=>a.reduce((s,x)=>s+(x[iam]||0),0);
+ document.getElementById("repKpis").innerHTML=[["new",n("new").length],["выручка new, ₸/мес",fmt(sum(n("new")))],["current",n("current").length],["выручка current, ₸/мес",fmt(sum(n("current")))],["do_not_sell",n("do_not_sell").length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");pT.set(rr)}
+rs.onchange=repDraw;repDraw();table("supTab",D.sup);
+table("descTab",D.desc,{limit:300});
+</script></body></html>
