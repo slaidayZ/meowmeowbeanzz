@@ -61,9 +61,20 @@ def audit(ship: pd.DataFrame, outlets: pd.DataFrame, skus: pd.DataFrame, data_di
     return pd.DataFrame(rows, columns=["проверка", "значение", "что делаем"])
 
 
-def build(data_dir: Path) -> dict:
+def build(data_dir: Path, cutoff: pd.Timestamp | None = None) -> dict:
+    """Features from the cleaned history up to HIST_END, or up to `cutoff` for the backtest (finalists.py):
+    shipments after the cutoff are dropped, outlets without a shipment by then are removed, and an outlet counts
+    as new when its first shipment is within 90 days before the cutoff."""
     data_dir = Path(data_dir)
     ship, outlets = load_clean(data_dir)
+    end = HIST_END
+    if cutoff is not None:
+        end = pd.Timestamp(cutoff)
+        ship = ship[pd.to_datetime(ship["date"]) <= end].copy()
+        first_c = ship[~ship["is_dup"]].groupby("outlet_id")["date"].min()
+        outlets = outlets.drop(columns=["first_ship_date"]).join(first_c.rename("first_ship_date"), on="outlet_id")
+        outlets = outlets[outlets["first_ship_date"].notna()].copy()
+        outlets["is_new_outlet"] = pd.to_datetime(outlets["first_ship_date"]) > end - pd.Timedelta(days=90)
     ship["outlet_id"] = ship["outlet_id"].astype(str)
     ship["sku_id"] = ship["sku_id"].astype(str)
     outlets["outlet_id"] = outlets["outlet_id"].astype(str)
@@ -71,7 +82,7 @@ def build(data_dir: Path) -> dict:
     o = outlets.copy()
     o["format"] = fmt_of(o)
     first = pd.to_datetime(o["first_ship_date"])
-    o["active_months"] = ((HIST_END - first).dt.days + 1).div(DAYS_PER_MONTH).clip(1.0, 12.0)
+    o["active_months"] = ((end - first).dt.days + 1).div(DAYS_PER_MONTH).clip(1.0, 12.0)
 
     sales = ship[ship["is_sale"]].merge(skus[["sku_id", "group"]], on="sku_id")
     rets = ship[ship["is_return"] & ~ship["is_dup"]]
@@ -80,7 +91,7 @@ def build(data_dir: Path) -> dict:
     # ---- pair level history: units per active month of the pair (first pair shipment → end)
     pair = sales.groupby(["outlet_id", "sku_id", "group"]).agg(
         units=("units", "sum"), amount=("amount_kzt", "sum"), n_ship=("date", "nunique"), first=("date", "min")).reset_index()
-    pair_months = ((HIST_END - pd.to_datetime(pair["first"])).dt.days + 1).div(DAYS_PER_MONTH).clip(1.0, 12.0)
+    pair_months = ((end - pd.to_datetime(pair["first"])).dt.days + 1).div(DAYS_PER_MONTH).clip(1.0, 12.0)
     # capacity uses outlet active months (a month without shipment is not zero demand,
     # but an SKU that sat on the shelf the whole active period is part of the outlet's pace)
     pair["rate_outlet"] = pair["units"] / pair["outlet_id"].map(am)

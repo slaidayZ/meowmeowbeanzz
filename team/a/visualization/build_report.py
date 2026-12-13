@@ -80,11 +80,19 @@ TRIED = [
 ]
 
 
+# --finalists: the same page with only these models (team choice between the four finalists, starter as baseline)
+FINALISTS = {"oof_pred_blend.csv", "oof_pred_capacity_share.csv", "oof_pred_blend_fm_hist.csv",
+             "oof_pred_blend_hier.csv", "oof_pred_starter_clean.csv"}
+ONLY: set | None = None
+
+
 def tried_models(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     outlets = pd.read_csv(data / "outlets.csv", dtype=STR)
     new = dict(zip(outlets["outlet_id"], np.where(outlets["opened_at"].notna(), "новая точка", "работает >3 мес.")))
     rows, segs = [], []
     for fname, label, src, desc in TRIED:
+        if ONLY is not None and fname not in ONLY:
+            continue
         path = review / fname
         if not path.exists():
             continue
@@ -108,6 +116,20 @@ def tried_models(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     cols = ["модель", "ошибка×", "MAE_log1p", "WAPE,%", "в±30%,%", "прогноз/факт", "самая сложная группа", "прошли бы в план",
             "из них провал партии", "доля провалов,%", "по частям (MAE log1p)", "источник", "что это", "файл"]
     return comp[cols], pd.DataFrame(segs)
+
+
+def packed(df: pd.DataFrame, digits: int = 2) -> dict:
+    """Like records(), but text columns are dictionary-encoded (unpacked by the page on load): big plan tables."""
+    T = records(df, digits)
+    dicts = {}
+    for i, c in enumerate(T["cols"]):
+        if not pd.api.types.is_numeric_dtype(df[c]):
+            codes, uniq = pd.factorize(df[c].astype(object).where(df[c].notna(), None), use_na_sentinel=True)
+            dicts[i] = [None if u is None else str(u) for u in uniq]
+            for r, k in zip(T["rows"], codes.tolist()):
+                r[i] = k
+    T["dicts"] = dicts
+    return T
 
 
 def records(df: pd.DataFrame, digits: int = 3) -> dict:
@@ -168,6 +190,8 @@ def shortlist(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame, lis
     eb = pd.Series(np.abs(np.log1p(preds["blend"]) - np.log1p(y))).groupby(v["fold"]).mean()
     rows, folds, cards = [], [], []
     for f, label, cx, verdict, pros, cons in SHORTLIST:
+        if ONLY is not None and f"oof_pred_{f}.csv" not in ONLY:
+            continue
         if f not in preds:
             continue
         pr = preds[f]
@@ -187,6 +211,128 @@ def shortlist(data: Path, review: Path) -> tuple[pd.DataFrame, pd.DataFrame, lis
     return pd.DataFrame(rows), pd.DataFrame(folds), cards
 
 
+def plan_views(sub: Path, skus: pd.DataFrame, outlets: pd.DataFrame):
+    risk = pd.read_csv(sub / "pair_risk.csv", dtype=STR)
+    for c in risk.columns:
+        if c not in ("outlet_id", "sku_id", "rep_id", "type", "format", "group", "action", "reason"):
+            risk[c] = pd.to_numeric(risk[c])
+    risk = risk.merge(skus[["sku_id", "name"]], on="sku_id")
+    risk["уверенность"] = np.where(risk["risk_min_pack"] < 0.3, "высокая", np.where(risk["risk_min_pack"] < 0.5, "средняя", "низкая"))
+    # ~70k candidate pairs: keep plan rows (new, do_not_sell) and the 4,000 test pairs; reserve of the other pairs
+    # is in the "all 120,000 pairs" tab / pairs_120k.html
+    risk["test"] = np.where(risk["is_test"].astype(str) == "True", "да", "")
+    keep = risk["action"].isin(["new", "do_not_sell"]) | (risk["test"] == "да")
+    risk_view = risk[keep][["rep_id", "outlet_id", "type", "sku_id", "name", "group", "test", "action", "pred", "low_80",
+                            "high_80", "min_pack", "risk_min_pack", "уверенность", "expected_value_kzt", "amount_kzt", "reason"]]
+
+    plan = pd.read_csv(sub / "plan.csv", dtype=STR)
+    for c in ("units", "amount_kzt", "kg"):
+        plan[c] = pd.to_numeric(plan[c])
+    plan = plan.merge(skus[["sku_id", "name"]], on="sku_id").merge(outlets[["outlet_id", "type"]], on="outlet_id")
+    stocked = (plan["action"] == "current") | plan["reason"].str.startswith(("без движения", "перестали заказывать"))
+    cur = plan[stocked][["rep_id", "outlet_id", "type", "sku_id", "name", "action", "units", "amount_kzt", "kg", "reason"]]
+    return risk, risk_view, plan, cur
+
+
+FIN_LABELS = {"blend": "Смесь 1+2", "capacity_share": "Ёмкость × доля", "blend_fm_hist": "Смесь + FM по истории",
+              "blend_hier": "Смесь + иерархия"}
+
+
+def plan_variants(review: Path, skus: pd.DataFrame, outlets: pd.DataFrame):
+    """Plan/forecast/risk of each finalist (finalists.py) for the model switcher + a comparison of their plans."""
+    base_new = None
+    variants, rows = {}, []
+    for name, label in FIN_LABELS.items():
+        d = review / "finalists" / name
+        if not (d / "pair_risk.csv").exists():
+            continue
+        risk, risk_view, plan, cur = plan_views(d, skus, outlets)
+        new = risk[risk["action"] == "new"]
+        keys = set(new["outlet_id"] + "|" + new["sku_id"])
+        base_new = keys if base_new is None else base_new
+        variants[label] = {"risk": packed(risk_view, 2)}  # stocked pairs (current) do not depend on the model
+        rows.append({"модель": label, "new": len(new), "выручка new, ₸/мес": float(new["amount_kzt"].sum()),
+                     "ожидаемая польза S3, ₸/мес": float(new["expected_value_kzt"].sum()),
+                     "средний риск партии new": float(new["risk_min_pack"].mean()),
+                     "do_not_sell (новые пары)": int((risk["action"] == "do_not_sell").sum()),
+                     "new из test-пар": int(new["is_test"].astype(str).eq("True").sum()),
+                     "do_not_sell всего": int((plan["action"] == "do_not_sell").sum()),
+                     "совпадает new со Смесью 1+2": f"{len(keys & base_new)} из {len(keys)}",
+                     "средний прогноз пар без истории": float(risk["pred"].mean())})
+    return variants, pd.DataFrame(rows)
+
+
+def all_pairs_compare(review: Path, skus: pd.DataFrame, outlets: pd.DataFrame):
+    """Finalists on all 120,000 pairs (no answers there: compare the forecasts, not the error)."""
+    preds = {}
+    for name, label in FIN_LABELS.items():
+        f = review / "finalists" / name / "all_pairs_pred.csv"
+        if f.exists():
+            preds[label] = pd.read_csv(f, dtype=STR)
+    if not preds:
+        return None, None
+    base_label = next(iter(preds))
+    base = preds[base_label]
+    ka = set(outlets.loc[outlets["is_key_account"].astype(str) == "1", "outlet_id"])
+    sk = skus.set_index("sku_id")
+    rows, grp = [], []
+    for label, d in preds.items():
+        d = d.copy()
+        d["pred"] = d["pred"].astype(float)
+        d["group"] = d["sku_id"].map(sk["group"])
+        pack = d["sku_id"].map(sk["min_pack"]).astype(float)
+        price = d["sku_id"].map(sk["price_kzt"]).astype(float)
+        lp, lb = np.log1p(d["pred"]), np.log1p(base["pred"].astype(float))
+        rows.append({"модель": label, "пар": len(d), "средний прогноз, шт./мес": float(d["pred"].mean()),
+                     "медиана прогноза": float(d["pred"].median()),
+                     "сумма прогноза, тыс. шт./мес": float(d["pred"].sum() / 1e3),
+                     "потенциал, млн ₸/мес": float((d["pred"] * price).sum() / 1e6),
+                     "наберут min_pack за 2 мес., %": float(100 * (2 * d["pred"] >= pack).mean()),
+                     "средний прогноз сетей": float(d.loc[d["outlet_id"].isin(ka), "pred"].mean()),
+                     "отличие от Смеси 1+2 (exp mean |Δlog1p|)": float(np.exp(np.mean(np.abs(lp - lb)))),
+                     "корреляция log с Смесью 1+2": float(np.corrcoef(lp, lb)[0, 1]),
+                     "категория совпадает со Смесью 1+2, %": float(100 * (d["category"] == base["category"]).mean())})
+        for g, h in d.groupby("group"):
+            grp.append({"модель": label, "группа": g, "средний прогноз": float(h["pred"].mean()),
+                        "медиана": float(h["pred"].median()),
+                        "наберут min_pack, %": float(100 * (2 * h["pred"] >= pack[h.index]).mean())})
+    return pd.DataFrame(rows), pd.DataFrame(grp)
+
+
+def backtest_tables(review: Path):
+    """MAE of the finalists on historical placements (finalists.py backtest): all, sold (fact > 0), zero fact."""
+    f = review / "finalists" / "backtest.csv"
+    if not f.exists():
+        return None, None
+    b = pd.read_csv(f)
+    y = b["units_per_month"].to_numpy(float)
+    labs = {**FIN_LABELS, "starter_clean": "Стартер после очистки"}
+    e = lambda p_, y_: float(np.exp(np.mean(np.abs(np.log1p(p_) - np.log1p(y_)))))  # noqa: E731
+    pos = y > 0
+    months = sorted(b["placed"].unique())
+    base = {}
+    rows, grp = [], []
+    for m, lab in labs.items():
+        pr = b[m].to_numpy(float)
+        pm = {mo: e(pr[b["placed"] == mo], y[b["placed"] == mo]) for mo in months}
+        if m == "blend":
+            base = pm
+        rows.append({"модель": lab, "пар": len(b), "ошибка× все": e(pr, y), "MAE_log1p все": float(np.mean(np.abs(np.log1p(pr) - np.log1p(y)))),
+                     f"ошибка× факт>0 (n={int(pos.sum())})": e(pr[pos], y[pos]),
+                     f"ошибка× факт=0 (n={int((~pos).sum())})": e(pr[~pos], y[~pos]),
+                     "WAPE,%": float(100 * np.abs(pr - y).sum() / y.sum()), "прогноз/факт": float(pr.sum() / y.sum()),
+                     **{f"ошибка× {mo}": v for mo, v in pm.items()}})
+        for g, h in b.groupby("group"):
+            hp = h["units_per_month"] > 0
+            grp.append({"модель": lab, "группа": g, "пар": len(h), "ошибка× все": e(h[m], h["units_per_month"]),
+                        "ошибка× факт>0": e(h[m][hp], h["units_per_month"][hp]),
+                        "прогноз/факт": float(h[m].sum() / h["units_per_month"].sum())})
+    t = pd.DataFrame(rows)
+    t.insert(2, "лучше Смеси 1+2, месяцев", ["—" if r["модель"] == "Смесь 1+2" else
+                                             int(sum(r[f"ошибка× {mo}"] < base[mo] for mo in months)) for r in rows])
+    return t, pd.DataFrame(grp)
+
+
 def build(data: Path, review: Path, sub: Path, out: Path) -> None:
     skus = pd.read_csv(data / "skus.csv", dtype=STR)
     outlets = pd.read_csv(data / "outlets.csv", dtype=STR)
@@ -199,22 +345,7 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
     info = json.loads((review / "run_info.json").read_text(encoding="utf-8"))
     audit = pd.read_csv(review / "data_audit.csv")
 
-    risk = pd.read_csv(sub / "pair_risk.csv", dtype=STR)
-    for c in risk.columns:
-        if c not in ("outlet_id", "sku_id", "rep_id", "type", "format", "group", "action", "reason"):
-            risk[c] = pd.to_numeric(risk[c])
-    risk = risk.merge(skus[["sku_id", "name"]], on="sku_id")
-    risk["уверенность"] = np.where(risk["risk_min_pack"] < 0.3, "высокая", np.where(risk["risk_min_pack"] < 0.5, "средняя", "низкая"))
-    risk_view = risk[["rep_id", "outlet_id", "type", "sku_id", "name", "group", "action", "pred", "low_80", "high_80",
-                      "expected_2m", "min_pack", "min_pack_gap", "risk_min_pack", "уверенность", "expected_value_kzt", "p_repeat",
-                      "capacity", "amount_kzt", "reason"]]
-
-    plan = pd.read_csv(sub / "plan.csv", dtype=STR)
-    for c in ("units", "amount_kzt", "kg"):
-        plan[c] = pd.to_numeric(plan[c])
-    plan = plan.merge(skus[["sku_id", "name"]], on="sku_id").merge(outlets[["outlet_id", "type"]], on="outlet_id")
-    stocked = (plan["action"] == "current") | plan["reason"].str.startswith(("без движения", "перестали заказывать"))
-    cur = plan[stocked][["rep_id", "outlet_id", "type", "sku_id", "name", "action", "units", "amount_kzt", "kg", "reason"]]
+    risk, risk_view, plan, cur = plan_views(sub, skus, outlets)
 
     cap = pd.read_csv(sub / "capacity.csv", dtype=STR)
     for c in ("raw_cap", "capacity", "fmt_group_med", "n_sku", "strength_group"):
@@ -228,19 +359,42 @@ def build(data: Path, review: Path, sub: Path, out: Path) -> None:
         "audit": records(audit),
         "models": records(comp),
         "short": records(short), "shortFolds": records(short_folds), "shortCards": short_cards,
+        "finSeg": records(pd.read_csv(review / "finalists_segments.csv")) if (review / "finalists_segments.csv").exists() else None,
+        "catCheck": records(pd.read_csv(review / "category_check.csv")) if (review / "category_check.csv").exists() else None,
         "segments": records(seg),
         "calibration": records(cal),
         "probq": records(probq, 4),
         "misses": records(misses),
-        "risk": records(risk_view, 2),
-        "current": records(cur, 2),
+        "risk": packed(risk_view, 2),
+        "current": packed(cur, 2),
         "capacity": records(cap_view, 2),
         "reps": rep_list,
         "nomove": records(pd.read_csv(review / "no_movement_check.csv")),
     }
+    if ONLY is not None:
+        bt, bt_grp = backtest_tables(review)
+        if bt is not None:
+            payload["bt"] = records(bt)
+            payload["btGrp"] = records(bt_grp)
+        all_cmp, all_grp = all_pairs_compare(review, skus, outlets)
+        if all_cmp is not None:
+            payload["allCmp"] = records(all_cmp)
+            payload["allGrp"] = records(all_grp)
+        variants, compare = plan_variants(review, skus, outlets)
+        if variants:
+            payload["variants"] = variants
+            payload["planCompare"] = records(compare)
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("</", "<\\/")
+    pairs_block = ""
+    if payload.get("variants"):
+        from build_pairs import pairs_html
+        doc = pairs_html(data, review, sub).replace("</script", "<\\/script")
+        pairs_block = ('<section id="pairs"><div class="card"><p class="muted">Все 120 000 пар «точка × товар»: категория, '
+                       'прогноз, статус пары и действие в плане выбранной модели. Пары val и с историей оставлены, у каждой — статус.</p>'
+                       '<iframe id="pairsFrame" style="width:100%;height:82vh;border:0"></iframe></div></section>'
+                       f'<script type="text/plain" id="pairsDoc">{doc}</script>')
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(HTML.replace("__DATA__", blob), encoding="utf-8")
+    out.write_text(HTML.replace("__DATA__", blob).replace("<!--PAIRS-->", pairs_block), encoding="utf-8")
     print(f"written {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
@@ -249,7 +403,7 @@ HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--mute:#6b6b66;--line:#e3e2dc;--acc:#2f6f8f;--good:#2e7d4f;--bad:#b3412e;--mid:#b07d16}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
-header{padding:18px 24px;border-bottom:1px solid var(--line);background:var(--card)}h1{margin:0;font-size:20px}
+header{position:relative;padding:18px 24px;border-bottom:1px solid var(--line);background:var(--card)}h1{margin:0;font-size:20px}
 header p{margin:4px 0 0;color:var(--mute)}nav{display:flex;gap:4px;padding:8px 24px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;z-index:2}
 nav button{border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit}
 nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}main{padding:16px 24px;max-width:1500px}
@@ -265,26 +419,32 @@ input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 .bar .fill{height:100%;border-radius:3px;background:var(--acc)}.bar .val{width:90px;text-align:right;font-variant-numeric:tabular-nums}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>Команда А · ёмкость точки × доля товара, риск минимальной партии</h1>
+<header><div id="modelPick" style="position:absolute;top:14px;right:24px;text-align:right"></div><h1>Команда А · ёмкость точки × доля товара, риск минимальной партии</h1>
 <p>Прогноз средней месячной отгрузки (январь–февраль 2027) после постановки в декабре 2026. Это <b>отгрузки дистрибьютора</b>, а не продажи с полки. Ошибки — вне обучения (5 частей по магазинам).</p></header>
-<nav id="nav"></nav><main>
+<nav id="nav"></nav><main><!--PAIRS-->
 <section id="rep"><div class="card"><div class="tools"><label>Торговый представитель <select id="repSel"></select></label><span id="repKpi" class="muted"></span></div>
 <div class="kpis" id="repKpis"></div></div>
-<div class="card"><h2>Test-пары ТП: new (до 15), do_not_sell (не наберёт партию) и резерв вне плана</h2><div id="repRisk"></div></div>
+<div class="card"><h2>Новые пары ТП (без истории, не из val): new (до 15), do_not_sell (не наберёт партию) и резерв вне плана</h2><div id="repRisk"></div></div>
 <div class="card"><h2>Текущие позиции ТП (current) и товары без движения (do_not_sell)</h2><div id="repCur"></div></div></section>
-<section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Все проверенные модели (OOF, 2 000 val-пар)</h2><p class="muted">Каждая модель, которую пробовала команда А: основной запуск, абляции и эксперименты. Метрики посчитаны функциями общего team/common/evaluate.py по её OOF-файлу. Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div></section>
-<section id="choice"><div class="card"><h2>Выбор модели: финальные кандидаты (решение команды ещё не принято)</h2><p class="muted">OOF на 2 000 val-пар, 5 общих частей по точкам. Оценка S3 — грубая проверка бизнес-правила на val: пара берётся, если 2×прогноз ≥ min_pack; если факт за 2 мес. ≥ min_pack — +выручка за месяц, иначе −стоимость min_pack. Разница между верхними моделями &lt; 0,2% по ошибке — в пределах шума, поэтому решают устойчивость по частям и простота.</p><div id="choiceBars"></div><div id="choiceTab"></div></div><div class="card"><h2>Ошибка× по частям</h2><p class="muted">Меньше — лучше. Модель, которая выигрывает только в части частей, не даёт устойчивого улучшения.</p><div id="choiceFolds"></div></div><div class="card"><h2>Плюсы и минусы</h2><div id="choiceCards" class="grid2"></div></div></section>
+<section id="models"><div class="kpis" id="kpis"></div><div class="card"><h2>Все проверенные модели (OOF, 2 000 val-пар)</h2><p class="muted">Каждая модель, которую пробовала команда А: основной запуск, абляции и эксперименты. Метрики посчитаны функциями общего team/common/evaluate.py по её OOF-файлу. Ошибка× = exp(среднее |log1p(прогноз) − log1p(факт)|), меньше — лучше. «Без ёмкости/доли» — абляция гипотезы А. Провалы партии — пары, где 2×прогноз ≥ min_pack, а факт за 2 мес. меньше min_pack.</p><div id="modelBars"></div><div id="modelTab"></div></div><div class="card" id="mdBtCard" style="display:none"><h2>Бэктест на исторических постановках (настоящие отгрузки)</h2><p class="muted">Постановка — пара, у которой первый документ пришёлся на июнь, июль, август или сентябрь 2026 (до этого 6+ месяцев без неё). Признаки пересчитаны по истории до конца предыдущего месяца, модели обучены на val; ответ — средние отгрузки за 2 следующих месяца, нули включены (как в кейсе: постановка в декабре, ответ — январь–февраль). Осторожно: эти постановки выбирали сами ТП, и 47% из них — разовый завоз без повторного заказа (в val таких 2,7%), поэтому «ошибка× все» намного выше, чем на val. Сравнимо с val — столбец «факт&gt;0».</p><div id="mdBtTab"></div><h2 style="margin-top:14px">По товарным группам</h2><div id="mdBtGrp"></div></div><div class="card" id="mdAllCard" style="display:none"><h2>Все 120 000 пар: как модели прогнозируют</h2><p class="muted">Ответов для 120 000 пар нет — ошибку здесь посчитать нельзя (она только на 2 000 val-парах). Сравниваем сами прогнозы: уровень, долю пар, где за 2 месяца наберётся min_pack, и насколько модель расходится со Смесью 1+2 по прогнозу и по категории.</p><div id="mdAllTab"></div><h2 style="margin-top:14px">По товарным группам</h2><div id="mdAllGrp"></div></div></section>
+<section id="choice"><div class="card"><h2>Выбор модели: финальные кандидаты (решение команды ещё не принято)</h2><p class="muted">OOF на 2 000 val-пар, 5 общих частей по точкам. Оценка S3 — грубая проверка бизнес-правила на val: пара берётся, если 2×прогноз ≥ min_pack; если факт за 2 мес. ≥ min_pack — +выручка за месяц, иначе −стоимость min_pack. Разница между верхними моделями &lt; 0,2% по ошибке — в пределах шума, поэтому решают устойчивость по частям и простота.</p><div id="choiceBars"></div><div id="choiceTab"></div></div><div class="card"><h2>Ошибка× по частям</h2><p class="muted">Меньше — лучше. Модель, которая выигрывает только в части частей, не даёт устойчивого улучшения.</p><div id="choiceFolds"></div></div><div class="card" id="chBtCard" style="display:none"><h2>Бэктест на исторических постановках (настоящие отгрузки)</h2><p class="muted">Постановка — пара, у которой первый документ пришёлся на июнь, июль, август или сентябрь 2026 (до этого 6+ месяцев без неё). Признаки пересчитаны по истории до конца предыдущего месяца, модели обучены на val; ответ — средние отгрузки за 2 следующих месяца, нули включены (как в кейсе: постановка в декабре, ответ — январь–февраль). Осторожно: эти постановки выбирали сами ТП, и 47% из них — разовый завоз без повторного заказа (в val таких 2,7%), поэтому «ошибка× все» намного выше, чем на val. Сравнимо с val — столбец «факт&gt;0».</p><div id="chBtTab"></div><h2 style="margin-top:14px">По товарным группам</h2><div id="chBtGrp"></div></div><div class="card" id="chAllCard" style="display:none"><h2>Все 120 000 пар: как модели прогнозируют</h2><p class="muted">Ответов для 120 000 пар нет — ошибку здесь посчитать нельзя (она только на 2 000 val-парах). Сравниваем сами прогнозы: уровень, долю пар, где за 2 месяца наберётся min_pack, и насколько модель расходится со Смесью 1+2 по прогнозу и по категории.</p><div id="chAllTab"></div><h2 style="margin-top:14px">По товарным группам</h2><div id="chAllGrp"></div></div><div class="card" id="planCmpCard" style="display:none"><h2>Планы финалистов: что меняется в plan.csv</h2><p class="muted">Каждая модель обучена на всех 2 000 val-парах и прогнозирует все 120 000 пар; план строится одним и тем же кодом (solution.write_outputs). Переключатель модели — справа вверху.</p><div id="planCmpTab"></div></div><div class="card"><h2>Финалисты по сегментам (ошибка×)</h2><p class="muted">Смесь 1+2, ёмкость × доля, смесь + FM по истории, смесь + иерархия и стартер — по группам, типам точек и новым точкам (method_checks.py).</p><div id="finSegTab"></div></div><div class="card"><h2>Сколько категорий брать</h2><p class="muted">S2 локально не считается. Две оценки на val: медиана нашего прогноза в категории и медиана ответов других val-пар той же категории. Меньше — лучше.</p><div id="catCheckTab"></div></div><div class="card"><h2>Плюсы и минусы</h2><div id="choiceCards" class="grid2"></div></div></section>
 <section id="segments"><div class="card"><h2>Ошибка и смещение по сегментам</h2><p class="muted">прогноз/факт &gt;1 — завышение, &lt;1 — занижение. MAE_log1p — среднее |log1p(прогноз) − log1p(факт)|, ошибка× = exp(MAE_log1p).</p><div class="tools"><label>Модель <select id="segModel"></select></label><label>Срез <select id="segCut"></select></label></div><p class="muted">Длина полосы — MAE log1p сегмента (меньше — лучше). Цвет: красный — завышение (прогноз/факт &gt; 1,25), жёлтый — занижение (&lt; 0,8).</p><div id="segBars"></div><div id="segTab"></div></div></section>
-<section id="risk"><div class="card"><h2>Все 4 000 test-пар: прогноз, интервал, риск партии</h2><p class="muted"><b>risk_min_pack</b> — обученная (логистическая) вероятность, что за 2 месяца отгрузки не наберут min_pack; её калибровка проверена вне обучения. <b>Уверенность</b> — порог этой вероятности (&lt;0,3 высокая, &lt;0,5 средняя). low_80/high_80 — эмпирический 80% диапазон по OOF-ошибкам формата.</p><div id="riskTab"></div></div></section>
+<section id="risk"><div class="card"><h2>Пары без истории и не из val: new, do_not_sell и все 4 000 test-пар (столбец test) — прогноз, интервал, риск партии</h2><p class="muted"><b>risk_min_pack</b> — обученная (логистическая) вероятность, что за 2 месяца отгрузки не наберут min_pack; её калибровка проверена вне обучения. <b>Уверенность</b> — порог этой вероятности (&lt;0,3 высокая, &lt;0,5 средняя). low_80/high_80 — эмпирический 80% диапазон по OOF-ошибкам формата.</p><div id="riskTab"></div></div></section>
 <section id="calib"><div class="grid2"><div class="card"><h2>Качество вероятностей</h2><div id="probq"></div></div><div class="card"><h2>Калибровка (OOF)</h2><div class="tools"><select id="calSel"></select></div><div id="calBars"></div><div id="calTab"></div></div></div></section>
 <section id="capacity"><div class="card"><h2>Ёмкость точек по товарным группам</h2><p class="muted">raw_cap — шт./активный месяц по продаваемым SKU группы; capacity — сглаженная к медиане формата и приведённая к типичной ширине ассортимента; strength_group — сила точки относительно формата (log).</p><div id="capTab"></div></div></section>
 <section id="data"><div class="card"><h2>Аудит данных</h2><div id="auditTab"></div></div><div class="card"><h2>Проверка правила «без движения» (на истории, 3 мес. назад)</h2><p class="muted">Правило применено к данным до даты на 91 день раньше конца истории; дальше смотрим, отгрузили ли отмеченным парам хотя бы min_pack за следующие 61 день.</p><div id="nomoveTab"></div></div><div class="card"><h2>Крупнейшие промахи (OOF)</h2><div id="missTab"></div></div><div class="card"><h2>Запуск</h2><pre id="info"></pre></div></section>
 </main>
 <script>
 const D=__DATA__;
+function unpack(T){if(!T||!T.dicts)return T;const ent=Object.entries(T.dicts);for(const r of T.rows)for(const [i,d] of ent)r[i]=r[i]<0?null:d[r[i]];delete T.dicts;return T}
+if(D.variants){const keys=Object.keys(D.variants);let mv=localStorage.getItem("teamA_model");if(!D.variants[mv])mv=keys[0];Object.assign(D,D.variants[mv]);
+ const box=document.getElementById("modelPick");box.innerHTML=`<label class="muted">Модель для плана, прогноза и риска<br><select id="modelSel" style="font-size:15px;padding:4px 8px">${keys.map(k=>`<option${k===mv?" selected":""}>${k}</option>`).join("")}</select></label>`;
+ document.getElementById("modelSel").onchange=e=>{localStorage.setItem("teamA_model",e.target.value);location.reload()};}
+unpack(D.risk);unpack(D.current);
 const tabs=[["rep","План ТП"],["models","Модели"],["choice","Выбор модели"],["segments","Сегменты"],["risk","Прогноз и риск"],["calib","Калибровка"],["capacity","Ёмкость"],["data","Данные"]];
+if(D.variants&&document.getElementById("pairs"))tabs.splice(5,0,["pairs","Все 120 000 пар"]);
 const nav=document.getElementById("nav");
-tabs.forEach(([id,t],i)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));document.querySelectorAll("section").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById(id).classList.add("on")};nav.appendChild(b);if(i==0)b.click()});
+tabs.forEach(([id,t],i)=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));document.querySelectorAll("section").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById(id).classList.add("on");if(id==="pairs"){const f=document.getElementById("pairsFrame");if(!f.srcdoc)f.srcdoc=document.getElementById("pairsDoc").textContent.replace(/<\\\/script/g,"<\/script")}};nav.appendChild(b);if(i==0)b.click()});
 const fmt=v=>v===null?"":typeof v==="number"?(Math.abs(v)>=1000?v.toLocaleString("ru-RU",{maximumFractionDigits:0}):v.toLocaleString("ru-RU",{maximumFractionDigits:3})):String(v);
 function table(el,T,opt={}){el=typeof el==="string"?document.getElementById(el):el;el.innerHTML="";const tools=document.createElement("div");tools.className="tools";
  const q=document.createElement("input");q.placeholder="Поиск по таблице…";q.size=34;tools.appendChild(q);const cnt=document.createElement("span");cnt.className="muted";tools.appendChild(cnt);
@@ -317,7 +477,7 @@ table("probq",D.probq);const C=D.calibration,cs=document.getElementById("calSel"
 const calT=table("calTab",C);function calDraw(){const r=C.rows.filter(x=>x[0]===cs.value);const ip=col(C,"predicted"),io=col(C,"observed"),inn=col(C,"n");
  document.getElementById("calBars").innerHTML=r.map(x=>`<div class="bar"><div class="lab">прогноз ${fmt(x[ip])} · n=${x[inn]}</div><div class="track"><div class="fill" style="width:${100*x[io]}%"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${100*x[ip]}%;width:2px;background:var(--bad)"></div></div><div class="val">факт ${fmt(x[io])}</div></div>`).join("")+'<p class="muted">Синяя полоса — наблюдаемая доля, красная черта — предсказанная вероятность. Совпадение = хорошая калибровка.</p>';calT.set(r)}
 cs.onchange=calDraw;calDraw();
-table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("choiceTab",D.short);table("choiceFolds",D.shortFolds);{const C=D.short,ie=col(C,"оценка S3, млн ₸"),il=col(C,"модель");bars("choiceBars",C.rows.map(x=>[x[il]+" · ошибка× "+fmt(x[col(C,"ошибка×")])+" · провалы "+x[col(C,"провалы партии,%")].toFixed(1).replace(".",",")+"%",x[ie],x[col(C,"вывод")]==="рекомендация Claude"?"var(--good)":"var(--acc)"]),Math.max(...C.rows.map(x=>x[ie])),v=>"S3 "+fmt(v))}
+table("capTab",D.capacity,{colFilter:true,limit:400});table("auditTab",D.audit);table("choiceTab",D.short);if(D.finSeg)table("finSegTab",D.finSeg);if(D.bt){for(const pre of ["ch","md"]){document.getElementById(pre+"BtCard").style.display="";table(pre+"BtTab",D.bt);table(pre+"BtGrp",D.btGrp)}}if(D.allCmp){for(const pre of ["ch","md"]){document.getElementById(pre+"AllCard").style.display="";table(pre+"AllTab",D.allCmp);table(pre+"AllGrp",D.allGrp)}}if(D.planCompare){document.getElementById("planCmpCard").style.display="";table("planCmpTab",D.planCompare)}if(D.catCheck)table("catCheckTab",D.catCheck);table("choiceFolds",D.shortFolds);{const C=D.short,ie=col(C,"оценка S3, млн ₸"),il=col(C,"модель");bars("choiceBars",C.rows.map(x=>[x[il]+" · ошибка× "+fmt(x[col(C,"ошибка×")])+" · провалы "+x[col(C,"провалы партии,%")].toFixed(1).replace(".",",")+"%",x[ie],x[col(C,"вывод")]==="рекомендация Claude"?"var(--good)":"var(--acc)"]),Math.max(...C.rows.map(x=>x[ie])),v=>"S3 "+fmt(v))}
 document.getElementById("choiceCards").innerHTML=D.shortCards.map(c=>`<div class="card"><h2>${c.label} <span class="muted">— ${c.verdict}</span></h2><b>Плюсы</b><ul>${c.pros.map(x=>`<li>${x}</li>`).join("")}</ul><b>Минусы</b><ul>${c.cons.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");
 table("nomoveTab",D.nomove);table("missTab",D.misses);
 document.getElementById("info").textContent=JSON.stringify(D.info,null,1);
@@ -328,7 +488,7 @@ const order={"new":0,"do_not_sell":1,"reserve":2};
 const rT=table("repRisk",{cols:R.cols,rows:[]},{colFilter:true,limit:300}),cT=table("repCur",{cols:Cu.cols,rows:[]},{colFilter:true,limit:300});
 function repDraw(){const id=rs.value;const rr=R.rows.filter(x=>x[ir]===id).sort((a,b)=>order[a[ia]]-order[b[ia]]||a[irk]-b[irk]);const cc=Cu.rows.filter(x=>x[icr]===id);
  const nw=rr.filter(x=>x[ia]==="new");const sum=(a,i)=>a.reduce((s,x)=>s+(x[i]||0),0);
- document.getElementById("repKpis").innerHTML=[["Текущих позиций",cc.filter(x=>x[col(Cu,"action")]==="current").length],["Выручка текущих, ₸/мес",fmt(sum(cc.filter(x=>x[col(Cu,"action")]==="current"),icam))],["Новых постановок",nw.length],["Ожид. выручка новых, ₸/мес",fmt(sum(nw,iam))],["Средний риск партии новых",nw.length?fmt(sum(nw,irk)/nw.length):"—"],["Test: do_not_sell",rr.filter(x=>x[ia]==="do_not_sell").length],["Без движения (текущие)",cc.filter(x=>x[col(Cu,"action")]==="do_not_sell").length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
+ document.getElementById("repKpis").innerHTML=[["Текущих позиций",cc.filter(x=>x[col(Cu,"action")]==="current").length],["Выручка текущих, ₸/мес",fmt(sum(cc.filter(x=>x[col(Cu,"action")]==="current"),icam))],["Новых постановок",nw.length],["Ожид. выручка новых, ₸/мес",fmt(sum(nw,iam))],["Средний риск партии новых",nw.length?fmt(sum(nw,irk)/nw.length):"—"],["do_not_sell (новые пары)",rr.filter(x=>x[ia]==="do_not_sell").length],["Без движения (текущие)",cc.filter(x=>x[col(Cu,"action")]==="do_not_sell").length]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
  rT.set(rr);cT.set(cc)}
 rs.onchange=repDraw;repDraw();
 </script></body></html>"""
@@ -340,7 +500,13 @@ def main() -> None:
     ap.add_argument("--review", type=Path, default=A / "review")
     ap.add_argument("--submission", type=Path, default=A / "submission")
     ap.add_argument("--out", type=Path, default=A / "review" / "visualization.html")
+    ap.add_argument("--finalists", action="store_true", help="only the 5 finalist models -> visualization_finalists.html")
     a = ap.parse_args()
+    if a.finalists:
+        global ONLY
+        ONLY = FINALISTS
+        if a.out == A / "review" / "visualization.html":
+            a.out = A / "review" / "visualization_finalists.html"
     build(a.data, a.review, a.submission, a.out)
 
 

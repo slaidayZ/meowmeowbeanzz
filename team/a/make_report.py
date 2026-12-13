@@ -42,9 +42,9 @@ def main() -> None:
     plan = pd.read_csv(S / "plan.csv", dtype=str)
     pc = plan["action"].value_counts().to_dict()
     stall = int(plan["reason"].str.startswith("без движения").sum())
-    plan_txt = (f"- current: {pc.get('current', 0)}; new: {pc.get('new', 0)} (до 15 на ТП, только test, по ожидаемой пользе S3);"
+    plan_txt = (f"- current: {pc.get('current', 0)}; new: {pc.get('new', 0)} (до 15 на ТП, из всех пар без истории и не из val, по ожидаемой пользе S3);"
                 f" do_not_sell: {pc.get('do_not_sell', 0)}, из них без движения (уже стоят) {stall},"
-                f" test-пар, которые не наберут min_pack, {pc.get('do_not_sell', 0) - stall}.\n"
+                f" пар без истории, которые не наберут min_pack, {pc.get('do_not_sell', 0) - stall}.\n"
                 "- amount_kzt = units × цена, kg = units × вес (units округлены до 0,01 до умножения).")
     cols = ["модель", "MAE_log1p", "ошибка×", "WAPE,%", "в±30%,%", "прогноз/факт", "прошли бы в план", "доля провалов,%"]
 

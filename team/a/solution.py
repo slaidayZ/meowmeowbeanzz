@@ -275,6 +275,120 @@ def ece(p, y, bins=10):
 
 
 # --------------------------------------------------------------------------- main
+def write_outputs(F: dict, A: pd.DataFrame, test: pd.DataFrame, val: pd.DataFrame, sub: Path, review: Path,
+                  q_fmt: dict, q_glob: np.ndarray, sigma_all: float) -> pd.DataFrame:
+    """From predictions of all 120,000 pairs (A["pred"], risk, p_repeat) write forecast.csv, categories.csv,
+    plan.csv and pair_risk.csv into `sub` (+ all_pairs_pred.csv, no_movement_check.csv into `review`).
+    Shared by solution.py and finalists.py, so every candidate model gets exactly the same plan logic."""
+    sub.mkdir(parents=True, exist_ok=True)
+    review.mkdir(parents=True, exist_ok=True)
+    o = F["outlets"]
+    A["risk_lognormal"] = lognormal_risk(np.log1p(A["pred"].to_numpy()), A["min_pack"].to_numpy(float), sigma_all)
+    lo = A["format"].map(lambda f: q_fmt.get(f, q_glob)[0])
+    hi = A["format"].map(lambda f: q_fmt.get(f, q_glob)[1])
+    A["low_80"] = np.expm1(np.clip(np.log1p(A["pred"]) + lo, 0, None))
+    A["high_80"] = np.expm1(np.log1p(A["pred"]) + hi)
+
+    # forecast for the 4,000 test pairs
+    T = test.merge(A, on=["outlet_id", "sku_id"], how="left")
+    assert len(T) == 4000 and T["pred"].notna().all()
+    T[["outlet_id", "sku_id"]].assign(units_per_month=T["pred"]).to_csv(sub / "forecast.csv", index=False, encoding="utf-8")
+
+    # categories for all 120,000 pairs: per SKU, quintiles of predicted demand among non-chain outlets; chains = KA
+    A["category"] = ""
+    for sku, idx in A[A["format"] != "сеть (KA)"].groupby("sku_id").groups.items():
+        r = A.loc[idx, "pred"].rank(method="first")
+        A.loc[idx, "category"] = sku + "_C" + (pd.qcut(r, 5, labels=False) + 1).astype(int).astype(str)
+    ka = A["format"] == "сеть (KA)"
+    A.loc[ka, "category"] = A.loc[ka, "sku_id"] + "_KA"
+    A[["outlet_id", "sku_id", "category"]].to_csv(sub / "categories.csv", index=False, encoding="utf-8")
+    # all 120,000 pair predictions (local only, has ids): used by category_check.py for the 3/4/5/6 comparison
+    A[["outlet_id", "sku_id", "pred", "category"]].round({"pred": 4}).to_csv(review / "all_pairs_pred.csv", index=False, encoding="utf-8")
+
+    # ---- plan
+    pair = F["pair"]
+    hist_pairs = set(zip(F["ship"]["outlet_id"], F["ship"]["sku_id"]))  # any document, incl. 0-unit rows
+    val_pairs = set(zip(val["outlet_id"], val["sku_id"]))
+    # stocked pairs: "current", or "do_not_sell" when the SKU sits without movement (see no_movement())
+    cur = pair.merge(o[["outlet_id", "rep_id"]], on="outlet_id").merge(F["skus"][["sku_id", "price_kzt", "weight_kg", "min_pack"]], on="sku_id")
+    stall, stall_check = no_movement(F, HIST_END)
+    stall_check.to_csv(review / "no_movement_check.csv", index=False, encoding="utf-8")
+    cur = cur.merge(stall, on=["outlet_id", "sku_id"], how="left")
+    cur["stall_reason"] = cur["stall_reason"].fillna("")
+    cur["units"] = cur["rate_pair"]
+    cur["action"] = np.where(cur["stall_reason"] != "", "do_not_sell", "current")
+    cur["reason"] = np.where(
+        cur["action"] == "current",
+        "отгружается: " + cur["n_ship"].astype(str) + " отгрузок, ~" + cur["units"].round(1).astype(str)
+        + " шт./мес. (поставки, не продажи с полки)",
+        cur["stall_reason"])
+
+    # new placements: every pair the rules allow (organisers' answers 4-5): no document in the 12-month history and
+    # not a val pair; test pairs are allowed but not required. S3 value = monthly sales if min_pack sells in
+    # 2 months, else minus one pack.
+    test_keys = set(zip(test["outlet_id"], test["sku_id"]))
+    keys = list(zip(A["outlet_id"], A["sku_id"]))
+    open_pair = np.array([(k not in hist_pairs) and (k not in val_pairs) for k in keys])
+    E = A[open_pair].drop(columns=["rep_id"], errors="ignore").merge(
+        o[["outlet_id", "rep_id"]].rename(columns={"rep_id": "rep"}), on="outlet_id")
+    E["is_test"] = [(a_, b_) in test_keys for a_, b_ in zip(E["outlet_id"], E["sku_id"])]
+    E["expected_2m"] = 2 * E["pred"]
+    E["min_pack_gap"] = np.maximum(0, E["min_pack"] - E["expected_2m"])
+    E["expected_value_kzt"] = ((1 - E["risk_min_pack"]) * E["pred"] * E["price_kzt"]
+                               - E["risk_min_pack"] * E["min_pack"] * E["price_kzt"])
+    # flags and reasons are columns of E itself, so sorting later cannot misalign them
+    E["in_hist"] = [(a, b) in hist_pairs for a, b in zip(E["outlet_id"], E["sku_id"])]
+    E["in_val"] = [(a, b) in val_pairs for a, b in zip(E["outlet_id"], E["sku_id"])]
+    E["reject"] = np.select(
+        [E["in_val"], E["in_hist"], E["min_pack_gap"] > 0, E["risk_min_pack"] >= RISK_DNS, E["expected_value_kzt"] <= 0],
+        ["пара из val — не предлагается", "в истории есть документ по паре (0 шт.) — не новая постановка",
+         "за 2 мес. не наберёт min_pack: не хватает ~" + E["min_pack_gap"].round(1).astype(str) + " шт.",
+         "риск не продать min_pack " + (100 * E["risk_min_pack"]).round(0).astype(int).astype(str) + "% (обученная вероятность)",
+         "ожидаемая польза ≤ 0: риск × стоимость партии больше ожидаемой выручки"], default="")
+    E = E.sort_values(["rep", "expected_value_kzt"], ascending=[True, False])
+    eligible = E["reject"] == ""
+    E["rank_in_rep"] = np.nan
+    E.loc[eligible, "rank_in_rep"] = E[eligible].groupby("rep").cumcount() + 1
+    is_new = eligible & (E["rank_in_rep"] <= MAX_NEW_PER_REP)
+    # do_not_sell only where we expect the pack NOT to sell; reserve and non-new pairs stay out of the plan
+    is_dns = ((E["min_pack_gap"] > 0) | (E["risk_min_pack"] >= RISK_DNS)) & ~E["in_val"] & ~E["in_hist"]
+    E["action"] = np.select([is_new.to_numpy(), is_dns.to_numpy()], ["new", "do_not_sell"], default="reserve")
+    E["reason"] = np.select(
+        [is_new.to_numpy(), (E["action"] == "do_not_sell").to_numpy(), eligible.to_numpy()],
+        ["топ-" + E["rank_in_rep"].fillna(0).astype(int).astype(str) + " ТП по ожидаемой пользе: "
+         + E["expected_value_kzt"].round(0).astype(int).astype(str) + " ₸/мес. с учётом риска партии",
+         E["reject"],
+         "проходит, но вне топ-15 ТП (резерв; не в плане)"],
+        default=E["reject"] + " (не в плане)")
+    E = E.rename(columns={"rep": "rep_id_plan"})
+    E["units"] = E["pred"]
+    newp = E[E["action"].isin(["new", "do_not_sell"])].assign(rep_id=lambda x: x["rep_id_plan"])
+    cols = ["rep_id", "outlet_id", "sku_id", "action", "units", "amount_kzt", "kg", "reason"]
+    plan = pd.concat([cur.assign(amount_kzt=0.0, kg=0.0)[cols], newp.assign(amount_kzt=0.0, kg=0.0)[cols]], ignore_index=True)
+    # organisers check amount_kzt = units × price and kg = units × weight: compute both from the rounded units
+    plan["units"] = plan["units"].round(2)
+    plan = plan.drop(columns=["amount_kzt", "kg"]).merge(F["skus"][["sku_id", "price_kzt", "weight_kg"]], on="sku_id", how="left")
+    plan["amount_kzt"] = (plan["units"] * plan["price_kzt"]).round(2)
+    plan["kg"] = (plan["units"] * plan["weight_kg"]).round(4)
+    plan = plan[cols]
+    plan.to_csv(sub / "plan.csv", index=False, encoding="utf-8")
+    assert plan[plan["action"] == "new"].groupby("rep_id").size().max() <= MAX_NEW_PER_REP
+    assert not plan.duplicated(["outlet_id", "sku_id"]).any()
+    chk = E[E["action"] == "do_not_sell"]
+    assert ((chk["min_pack_gap"] > 0) | (chk["risk_min_pack"] >= RISK_DNS)).all() and not chk["in_hist"].any()
+    chk = E[E["action"] == "new"]
+    assert (chk["min_pack_gap"] == 0).all() and (chk["risk_min_pack"] < RISK_DNS).all() and (chk["expected_value_kzt"] > 0).all()
+    E["amount_kzt"] = E["units"].round(2) * E["price_kzt"]
+    E["kg"] = E["units"].round(2) * E["weight_kg"]
+
+    risk_cols = ["outlet_id", "sku_id", "rep_id_plan", "type", "format", "group", "price_kzt", "min_pack", "capacity",
+                 "per_sku_capacity", "hist_share_norm", "pred", "pred_capacity_share", "pred_hurdle_gbm", "low_80",
+                 "high_80", "expected_2m", "min_pack_gap", "p_repeat", "risk_min_pack", "risk_lognormal",
+                 "expected_value_kzt", "amount_kzt", "kg", "is_test", "action", "reason"]
+    E[risk_cols].rename(columns={"rep_id_plan": "rep_id"}).to_csv(sub / "pair_risk.csv", index=False, encoding="utf-8")
+    return plan
+
+
 def run(data: Path, out_dir: Path) -> None:
     t0 = time.time()
     np.random.seed(SEED)
@@ -416,100 +530,7 @@ def run(data: Path, out_dir: Path) -> None:
     A["pred_hurdle_gbm"] = np.expm1(np.clip(preds["hurdle_gbm"], 0, None))
     A["p_repeat"] = ppos
     A["risk_min_pack"] = risk_m.predict_proba(D_r.transform(A))
-    A["risk_lognormal"] = lognormal_risk(np.log1p(A["pred"].to_numpy()), A["min_pack"].to_numpy(float), sigma_all)
-    lo = A["format"].map(lambda f: q_fmt.get(f, q_glob)[0])
-    hi = A["format"].map(lambda f: q_fmt.get(f, q_glob)[1])
-    A["low_80"] = np.expm1(np.clip(np.log1p(A["pred"]) + lo, 0, None))
-    A["high_80"] = np.expm1(np.log1p(A["pred"]) + hi)
-
-    # forecast for the 4,000 test pairs
-    T = test.merge(A, on=["outlet_id", "sku_id"], how="left")
-    assert len(T) == 4000 and T["pred"].notna().all()
-    T[["outlet_id", "sku_id"]].assign(units_per_month=T["pred"]).to_csv(sub / "forecast.csv", index=False, encoding="utf-8")
-
-    # categories for all 120,000 pairs: per SKU, quintiles of predicted demand among non-chain outlets; chains = KA
-    A["category"] = ""
-    for sku, idx in A[A["format"] != "сеть (KA)"].groupby("sku_id").groups.items():
-        r = A.loc[idx, "pred"].rank(method="first")
-        A.loc[idx, "category"] = sku + "_C" + (pd.qcut(r, 5, labels=False) + 1).astype(int).astype(str)
-    ka = A["format"] == "сеть (KA)"
-    A.loc[ka, "category"] = A.loc[ka, "sku_id"] + "_KA"
-    A[["outlet_id", "sku_id", "category"]].to_csv(sub / "categories.csv", index=False, encoding="utf-8")
-
-    # ---- plan
-    pair = F["pair"]
-    hist_pairs = set(zip(F["ship"]["outlet_id"], F["ship"]["sku_id"]))  # any document, incl. 0-unit rows
-    val_pairs = set(zip(val["outlet_id"], val["sku_id"]))
-    # stocked pairs: "current", or "do_not_sell" when the SKU sits without movement (see no_movement())
-    cur = pair.merge(o[["outlet_id", "rep_id"]], on="outlet_id").merge(F["skus"][["sku_id", "price_kzt", "weight_kg", "min_pack"]], on="sku_id")
-    stall, stall_check = no_movement(F, HIST_END)
-    stall_check.to_csv(review / "no_movement_check.csv", index=False, encoding="utf-8")
-    cur = cur.merge(stall, on=["outlet_id", "sku_id"], how="left")
-    cur["stall_reason"] = cur["stall_reason"].fillna("")
-    cur["units"] = cur["rate_pair"]
-    cur["action"] = np.where(cur["stall_reason"] != "", "do_not_sell", "current")
-    cur["reason"] = np.where(
-        cur["action"] == "current",
-        "отгружается: " + cur["n_ship"].astype(str) + " отгрузок, ~" + cur["units"].round(1).astype(str)
-        + " шт./мес. (поставки, не продажи с полки)",
-        cur["stall_reason"])
-
-    # new placements: only test pairs; S3 value = monthly sales if min_pack sells in 2 months, else minus one pack
-    E = T.merge(o[["outlet_id", "rep_id"]].rename(columns={"rep_id": "rep"}), on="outlet_id")
-    E["expected_2m"] = 2 * E["pred"]
-    E["min_pack_gap"] = np.maximum(0, E["min_pack"] - E["expected_2m"])
-    E["expected_value_kzt"] = ((1 - E["risk_min_pack"]) * E["pred"] * E["price_kzt"]
-                               - E["risk_min_pack"] * E["min_pack"] * E["price_kzt"])
-    # flags and reasons are columns of E itself, so sorting later cannot misalign them
-    E["in_hist"] = [(a, b) in hist_pairs for a, b in zip(E["outlet_id"], E["sku_id"])]
-    E["in_val"] = [(a, b) in val_pairs for a, b in zip(E["outlet_id"], E["sku_id"])]
-    E["reject"] = np.select(
-        [E["in_val"], E["in_hist"], E["min_pack_gap"] > 0, E["risk_min_pack"] >= RISK_DNS, E["expected_value_kzt"] <= 0],
-        ["пара из val — не предлагается", "в истории есть документ по паре (0 шт.) — не новая постановка",
-         "за 2 мес. не наберёт min_pack: не хватает ~" + E["min_pack_gap"].round(1).astype(str) + " шт.",
-         "риск не продать min_pack " + (100 * E["risk_min_pack"]).round(0).astype(int).astype(str) + "% (обученная вероятность)",
-         "ожидаемая польза ≤ 0: риск × стоимость партии больше ожидаемой выручки"], default="")
-    E = E.sort_values(["rep", "expected_value_kzt"], ascending=[True, False])
-    eligible = E["reject"] == ""
-    E["rank_in_rep"] = np.nan
-    E.loc[eligible, "rank_in_rep"] = E[eligible].groupby("rep").cumcount() + 1
-    is_new = eligible & (E["rank_in_rep"] <= MAX_NEW_PER_REP)
-    # do_not_sell only where we expect the pack NOT to sell; reserve and non-new pairs stay out of the plan
-    is_dns = ((E["min_pack_gap"] > 0) | (E["risk_min_pack"] >= RISK_DNS)) & ~E["in_val"] & ~E["in_hist"]
-    E["action"] = np.select([is_new.to_numpy(), is_dns.to_numpy()], ["new", "do_not_sell"], default="reserve")
-    E["reason"] = np.select(
-        [is_new.to_numpy(), (E["action"] == "do_not_sell").to_numpy(), eligible.to_numpy()],
-        ["топ-" + E["rank_in_rep"].fillna(0).astype(int).astype(str) + " ТП по ожидаемой пользе: "
-         + E["expected_value_kzt"].round(0).astype(int).astype(str) + " ₸/мес. с учётом риска партии",
-         E["reject"],
-         "проходит, но вне топ-15 ТП (резерв; не в плане)"],
-        default=E["reject"] + " (не в плане)")
-    E = E.rename(columns={"rep": "rep_id_plan"})
-    E["units"] = E["pred"]
-    newp = E[E["action"].isin(["new", "do_not_sell"])].assign(rep_id=lambda x: x["rep_id_plan"])
-    cols = ["rep_id", "outlet_id", "sku_id", "action", "units", "amount_kzt", "kg", "reason"]
-    plan = pd.concat([cur.assign(amount_kzt=0.0, kg=0.0)[cols], newp.assign(amount_kzt=0.0, kg=0.0)[cols]], ignore_index=True)
-    # organisers check amount_kzt = units × price and kg = units × weight: compute both from the rounded units
-    plan["units"] = plan["units"].round(2)
-    plan = plan.drop(columns=["amount_kzt", "kg"]).merge(F["skus"][["sku_id", "price_kzt", "weight_kg"]], on="sku_id", how="left")
-    plan["amount_kzt"] = (plan["units"] * plan["price_kzt"]).round(2)
-    plan["kg"] = (plan["units"] * plan["weight_kg"]).round(4)
-    plan = plan[cols]
-    plan.to_csv(sub / "plan.csv", index=False, encoding="utf-8")
-    assert plan[plan["action"] == "new"].groupby("rep_id").size().max() <= MAX_NEW_PER_REP
-    assert not plan.duplicated(["outlet_id", "sku_id"]).any()
-    chk = E[E["action"] == "do_not_sell"]
-    assert ((chk["min_pack_gap"] > 0) | (chk["risk_min_pack"] >= RISK_DNS)).all() and not chk["in_hist"].any()
-    chk = E[E["action"] == "new"]
-    assert (chk["min_pack_gap"] == 0).all() and (chk["risk_min_pack"] < RISK_DNS).all() and (chk["expected_value_kzt"] > 0).all()
-    E["amount_kzt"] = E["units"].round(2) * E["price_kzt"]
-    E["kg"] = E["units"].round(2) * E["weight_kg"]
-
-    risk_cols = ["outlet_id", "sku_id", "rep_id_plan", "type", "format", "group", "price_kzt", "min_pack", "capacity",
-                 "per_sku_capacity", "hist_share_norm", "pred", "pred_capacity_share", "pred_hurdle_gbm", "low_80",
-                 "high_80", "expected_2m", "min_pack_gap", "p_repeat", "risk_min_pack", "risk_lognormal",
-                 "expected_value_kzt", "amount_kzt", "kg", "action", "reason"]
-    E[risk_cols].rename(columns={"rep_id_plan": "rep_id"}).to_csv(sub / "pair_risk.csv", index=False, encoding="utf-8")
+    plan = write_outputs(F, A, test, val, sub, review, q_fmt, q_glob, sigma_all)
     F["grid"][["outlet_id", "format", "group", "area_m2_imp", "checkouts_imp", "is_new_outlet", "active_months",
                "n_sku", "raw_cap", "fmt_group_med", "strength_group", "size_index", "expected_cap", "capacity",
                "per_sku_capacity"]].round(4).to_csv(sub / "capacity.csv", index=False, encoding="utf-8")
